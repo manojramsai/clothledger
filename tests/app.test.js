@@ -7,6 +7,7 @@ import { WholesaleLedger } from '../src/domain/ledger.js';
 import { LlmAgentEngine } from '../src/llm/client.js';
 import { ClothLedgerOrchestrator } from '../src/orchestrator.js';
 import { createApp } from '../server.js';
+import { runSynthetic25DealBenchmark } from '../scripts/benchmark-25-deals.mjs';
 
 async function invokeRoute(handler, method, url, bodyObj = null) {
   const rawBody = bodyObj ? JSON.stringify(bodyObj) : '';
@@ -606,4 +607,21 @@ test('Stage 2 (10 deals): handles concurrent multi-shop load, throttling, 429 re
     remoteBanks.get('clothledger-s2-kaveri-silk-house').some((m) => m.text.includes('Deccan')),
     false
   );
+});
+
+test('Stage 3 (25 synthetic deals): validates throughput, memory checkpoints, and $50/mo B2B ROI metrics', async () => {
+  const report = await runSynthetic25DealBenchmark({ live: false, waveSize: 5 });
+  assert.equal(report.meta.datasetType, 'SYNTHETIC_BENCHMARK_DATASET');
+  assert.equal(report.totals.dealsAttempted, 25);
+  assert.equal(report.totals.dealsSucceeded, 25);
+  assert.equal(report.totals.failedDeals, 0);
+  assert.equal(report.totals.shopsCount, 8);
+  assert.ok(report.memoryCheckpoints.C1.avgRecalledMemories >= 1);
+  assert.ok(report.memoryCheckpoints.C2.avgRecalledMemories > report.memoryCheckpoints.C1.avgRecalledMemories);
+  assert.ok(report.memoryCheckpoints.C3.avgRecalledMemories > report.memoryCheckpoints.C2.avgRecalledMemories);
+  assert.equal(report.b2bValueStory.monthlyPriceUsd, 50);
+  assert.ok(report.b2bValueStory.exceptionRescuedGmvInr > 0);
+  assert.ok(report.exceptionBreakdown.autoSubstitutedCount >= 8);
+  assert.ok(report.exceptionBreakdown.splitReleaseCount >= 4);
+  assert.equal(report.exceptionBreakdown.creditHoldCount, 2);
 });

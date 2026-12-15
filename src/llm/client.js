@@ -440,15 +440,27 @@ export class LlmAgentEngine {
         const skuLower = inv.sku.toLowerCase();
         const isBannedRayon =
           inv.sku === 'RYN-601-TER' && memoryTexts.includes('banned') && memoryTexts.includes('cmb-608-ter');
+        const prefersSwapAlt = inv.substitutes.find(
+          (s) =>
+            s.canFulfill &&
+            new RegExp(
+              `\\bprefers?\\b[^.;|]{0,40}${s.sku.toLowerCase()}[^.;|]{0,20}\\bover\\b[^.;|]{0,20}${skuLower}`,
+              'i'
+            ).test(memoryTexts)
+        );
         const isDyeIssueBrocade =
-          inv.sku === 'BRC-512-EMR' && memoryTexts.includes('brc-515-emr') && memoryTexts.includes('dye-lot');
+          inv.sku === 'BRC-512-EMR' &&
+          (prefersSwapAlt?.sku === 'BRC-515-EMR' ||
+            (memoryTexts.includes('brc-515-emr') && memoryTexts.includes('dye-lot')));
         const genericBanMatch =
           !isBannedRayon &&
           !isDyeIssueBrocade &&
           (memoryTexts.includes(`banned ${skuLower}`) || memoryTexts.includes(`rejects ${skuLower}`));
-        const genericAlt = genericBanMatch
-          ? inv.substitutes.find((s) => s.canFulfill && !memoryTexts.includes(`rejects ${s.sku.toLowerCase()}`))
-          : null;
+        const genericAlt = prefersSwapAlt
+          ? prefersSwapAlt
+          : genericBanMatch
+            ? inv.substitutes.find((s) => s.canFulfill && !memoryTexts.includes(`rejects ${s.sku.toLowerCase()}`))
+            : null;
 
         if (isBannedRayon) {
           const alt = this.ledger.getCatalogSku('CMB-608-TER');

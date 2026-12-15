@@ -83,6 +83,14 @@ Open [http://localhost:3000](http://localhost:3000).
 npm test
 ```
 
+### 4. Run Synthetic 25-Deal B2B Benchmark
+
+Run the clearly synthetic 25-deal multi-shop benchmark (8 local retail shops, stockout substitutions, dye/shrinkage bans, credit split-releases vs holds, and memory checkpoints):
+
+```bash
+npm run benchmark
+```
+
 ---
 
 ## Walkthrough: Turn 1 vs Turn 10 Demo

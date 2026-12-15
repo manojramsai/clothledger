@@ -61,7 +61,12 @@ Hey! Here is everything you need to test, record, submit, and post about **Cloth
 B2B textile wholesale order & exception assistant powered by per-shop Hindsight memory (`retain` / `recall` / `reflect`).
 
 ### What It Does
-ClothLedger Memory Agent helps wholesale textile distributors manage repeat orders, fabric substitutions, dye/shrinkage bans, and credit ceiling exceptions across local retail shops. Every shop gets an isolated Hindsight memory bank (`bank_id`). Before generating a reply, the agent recalls and reflects on past shop outcomes, executes grounded inventory/credit checks via an OpenAI-compatible tool-calling engine (Groq `openai/gpt-oss-120b` / `qwen/qwen3-32b` with automatic non-tool & deterministic fallbacks), and retains the new resolution back into Hindsight.
+ClothLedger Memory Agent helps wholesale textile distributors manage repeat orders, fabric substitutions, dye/shrinkage bans, and credit ceiling exceptions across local retail shops. Every shop gets an isolated Hindsight memory bank (`bank_id`). Before generating a reply, the agent recalls and reflects on past shop outcomes, executes grounded inventory/credit checks via an OpenAI-compatible tool-calling engine (Groq `openai/gpt-oss-120b` / `qwen/qwen3-32b` or Google Gemini `gemini-3.5-flash-lite`, with automatic non-tool & deterministic fallbacks), and retains the new resolution back into Hindsight.
+
+### $50/Month B2B Value Story (Synthetic 25-Deal Benchmark)
+Run `npm run benchmark` before judging or recording to print live metrics from [benchmark-25-deals.mjs](file:///Users/manoj/soloperform/scripts/benchmark-25-deals.mjs) across 8 synthetic retail shops and 25 B2B cloth deals:
+- **Zero-touch exception handling:** Automatically resolves out-of-stock substitutions (`CHD-401-IVR -> MDL-408-IVR`), dye/shrinkage bans (`RYN-601-TER -> CMB-608-TER`, `BRC-512-EMR -> BRC-515-EMR`), and split-release advances vs Net-15 credit holds.
+- **Clear ROI vs $50/month (~₹4,250/mo):** Rescues high-value wholesale GMV that would otherwise stall or bounce on credit/stock exceptions while saving hours of WhatsApp/phone back-and-forth per week.
 
 ### How We Built It
 - **Memory Layer:** Hindsight REST API (`POST /memories`, `POST /memories/recall`, `POST /reflect`) with isolated per-shop `bank_id`s and a transparent local fallback store for zero-downtime demos.
