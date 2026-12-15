@@ -50,19 +50,22 @@ function readJsonBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
-    let tooLarge = false;
+    let settled = false;
     req.on('data', (chunk) => {
-      if (tooLarge) return;
+      if (settled) return;
       size += chunk.length;
       if (size > 1_000_000) {
-        tooLarge = true;
+        settled = true;
         chunks.length = 0;
+        req.resume();
         reject(Object.assign(new Error('Request payload too large'), { statusCode: 413, code: 'PAYLOAD_TOO_LARGE' }));
         return;
       }
       chunks.push(chunk);
     });
     req.on('end', () => {
+      if (settled) return;
+      settled = true;
       const raw = Buffer.concat(chunks).toString('utf8').trim();
       if (!raw) return resolve({});
       try {
@@ -71,7 +74,11 @@ function readJsonBody(req) {
         reject(Object.assign(new Error('Invalid JSON body'), { statusCode: 400, code: 'INVALID_JSON' }));
       }
     });
-    req.on('error', reject);
+    req.on('error', (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    });
   });
 }
 
@@ -124,7 +131,8 @@ export function createApp(customDeps = {}) {
             fallbackModel: config.llm.fallbackModel
           },
           activeModel: config.llm.model || null,
-          shopsCount: ledger.listShops().length
+          shopsCount: ledger.listShops().length,
+          runtimeMetrics: orchestrator.getRuntimeMetrics()
         });
       }
 
@@ -195,15 +203,23 @@ export function createApp(customDeps = {}) {
 
       if (req.method === 'POST' && pathname === '/api/demo/mode') {
         const body = await readJsonBody(req);
-        const result = await orchestrator.setDemoMode(body.shopId, body.mode || 'turn1');
-        if (result.error) return sendJson(res, result.statusCode || 400, { error: result.error });
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return apiError(res, 400, 'INVALID_BODY', 'Request body must be a JSON object');
+        const invalidShopId = validateShopId(body.shopId);
+        if (invalidShopId) return apiError(res, 400, 'VALIDATION_ERROR', invalidShopId);
+        const mode = body.mode || 'turn1';
+        if (mode !== 'turn1' && mode !== 'turn10') return apiError(res, 400, 'VALIDATION_ERROR', 'mode must be turn1 or turn10');
+        const result = await orchestrator.setDemoMode(body.shopId, mode);
+        if (result.error) return apiError(res, result.statusCode || 400, result.statusCode === 404 ? 'NOT_FOUND' : 'VALIDATION_ERROR', result.error);
         return sendJson(res, 200, result);
       }
 
       if (req.method === 'POST' && pathname === '/api/demo/compare') {
         const body = await readJsonBody(req);
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return apiError(res, 400, 'INVALID_BODY', 'Request body must be a JSON object');
+        const invalidShopId = validateShopId(body.shopId);
+        if (invalidShopId) return apiError(res, 400, 'VALIDATION_ERROR', invalidShopId);
         const result = await orchestrator.compareTurn1VsTurn10(body.shopId);
-        if (result.error) return sendJson(res, result.statusCode || 400, { error: result.error });
+        if (result.error) return apiError(res, result.statusCode || 400, result.statusCode === 404 ? 'NOT_FOUND' : 'VALIDATION_ERROR', result.error);
         return sendJson(res, 200, result);
       }
 
@@ -218,6 +234,9 @@ export function createApp(customDeps = {}) {
   };
 
   const server = http.createServer(handler);
+  server.requestTimeout = 60_000;
+  server.headersTimeout = 15_000;
+  server.keepAliveTimeout = 10_000;
   return { server, handler, config, ledger, hindsight, llm, orchestrator };
 }
 

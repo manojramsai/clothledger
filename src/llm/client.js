@@ -1,7 +1,9 @@
+import { ConcurrencyLimiter, retryTransient } from '../utils/asyncControl.js';
+
 /**
  * OpenAI-compatible LLM client (supports Groq with openai/gpt-oss-120b or qwen/qwen3-32b)
  * with tool/function calling, automatic non-tool retry on tool-calling failure,
- * model fallback, and deterministic domain-grounded offline fallback.
+ * model fallback, concurrency throttling, and deterministic domain-grounded offline fallback.
  */
 
 export const AGENT_TOOLS = [
@@ -116,10 +118,17 @@ function extractOrderLineHints(message, catalog) {
 }
 
 export class LlmAgentEngine {
-  constructor(config, ledger, fetchImpl = globalThis.fetch) {
+  constructor(config, ledger, fetchImpl = globalThis.fetch, options = {}) {
     this.config = config;
     this.ledger = ledger;
     this.fetch = fetchImpl;
+    this.limiter = new ConcurrencyLimiter(
+      options.maxConcurrent || config.llm?.maxConcurrent || 4
+    );
+  }
+
+  getLimiterStats() {
+    return this.limiter.stats();
   }
 
   _executeTool(name, args, shopId) {
@@ -168,30 +177,34 @@ export class LlmAgentEngine {
       body.tool_choice = 'auto';
     }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.config.llm.timeoutMs || 20000);
-    try {
-      const res = await this.fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${this.config.llm.apiKey}`
-        },
-        body: JSON.stringify(body),
-        signal: controller.signal
-      });
-      if (!res.ok) {
-        const error = new Error(`LLM request failed (HTTP ${res.status})`);
-        error.status = res.status;
-        throw error;
-      }
-      return await res.json();
-    } catch (err) {
-      if (err?.name === 'AbortError') throw new Error('LLM request timed out');
-      throw err;
-    } finally {
-      clearTimeout(timer);
-    }
+    return this.limiter.run(() =>
+      retryTransient(async () => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), this.config.llm.timeoutMs || 20000);
+        try {
+          const res = await this.fetch(url, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${this.config.llm.apiKey}`
+            },
+            body: JSON.stringify(body),
+            signal: controller.signal
+          });
+          if (!res.ok) {
+            const error = new Error(`LLM request failed (HTTP ${res.status})`);
+            error.status = res.status;
+            throw error;
+          }
+          return await res.json();
+        } catch (err) {
+          if (err?.name === 'AbortError') throw new Error('LLM request timed out');
+          throw err;
+        } finally {
+          clearTimeout(timer);
+        }
+      })
+    );
   }
 
   async _callVertexEndpoint({ model, systemInstruction, contents, tools }) {
@@ -226,27 +239,31 @@ export class LlmAgentEngine {
       ];
     }
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), this.config.llm.timeoutMs || 20000);
-    try {
-      const res = await this.fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-        signal: controller.signal
-      });
-      if (!res.ok) {
-        const error = new Error(`Vertex LLM request failed (HTTP ${res.status})`);
-        error.status = res.status;
-        throw error;
-      }
-      return await res.json();
-    } catch (err) {
-      if (err?.name === 'AbortError') throw new Error('LLM request timed out');
-      throw err;
-    } finally {
-      clearTimeout(timer);
-    }
+    return this.limiter.run(() =>
+      retryTransient(async () => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), this.config.llm.timeoutMs || 20000);
+        try {
+          const res = await this.fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+            signal: controller.signal
+          });
+          if (!res.ok) {
+            const error = new Error(`Vertex LLM request failed (HTTP ${res.status})`);
+            error.status = res.status;
+            throw error;
+          }
+          return await res.json();
+        } catch (err) {
+          if (err?.name === 'AbortError') throw new Error('LLM request timed out');
+          throw err;
+        } finally {
+          clearTimeout(timer);
+        }
+      })
+    );
   }
 
   async _generateViaVertexExpress({
@@ -419,9 +436,19 @@ export class LlmAgentEngine {
     // Evaluate each requested SKU against stock + Hindsight memory
     for (const inv of snapshot.inventoryChecks) {
       if (inv.status === 'IN_STOCK') {
-        // Check if memory flags a quality/dye ban on an in-stock SKU!
-        const isBannedRayon = inv.sku === 'RYN-601-TER' && memoryTexts.includes('banned') && memoryTexts.includes('cmb-608-ter');
-        const isDyeIssueBrocade = inv.sku === 'BRC-512-EMR' && memoryTexts.includes('brc-515-emr') && memoryTexts.includes('dye-lot');
+        // Check if memory flags a quality/dye ban on an in-stock SKU (works across any shop!)
+        const skuLower = inv.sku.toLowerCase();
+        const isBannedRayon =
+          inv.sku === 'RYN-601-TER' && memoryTexts.includes('banned') && memoryTexts.includes('cmb-608-ter');
+        const isDyeIssueBrocade =
+          inv.sku === 'BRC-512-EMR' && memoryTexts.includes('brc-515-emr') && memoryTexts.includes('dye-lot');
+        const genericBanMatch =
+          !isBannedRayon &&
+          !isDyeIssueBrocade &&
+          (memoryTexts.includes(`banned ${skuLower}`) || memoryTexts.includes(`rejects ${skuLower}`));
+        const genericAlt = genericBanMatch
+          ? inv.substitutes.find((s) => s.canFulfill && !memoryTexts.includes(`rejects ${s.sku.toLowerCase()}`))
+          : null;
 
         if (isBannedRayon) {
           const alt = this.ledger.getCatalogSku('CMB-608-TER');
@@ -437,6 +464,12 @@ export class LlmAgentEngine {
             `Dye-Lot Memory Applied (**${inv.sku} → ${alt.sku}**): Recalled CN-884 credit note on Zari Brocade rub-off; upgraded ${inv.requestedQty}m to dye-locked **${alt.name}** (${alt.sku}, ₹${alt.wholesalePrice}/m, ${alt.stockQty}m in stock).`
           );
           actionsTaken.push('applied_dye_upgrade');
+        } else if (genericAlt) {
+          orderLines.push({ sku: genericAlt.sku, qty: inv.requestedQty });
+          bullets.push(
+            `Quality/Rejection Rule Applied (**${inv.sku} → ${genericAlt.sku}**): Recalled prior SKU rejection; auto-switched ${inv.requestedQty} ${inv.unit} to **${genericAlt.name}** (${genericAlt.sku}, ₹${genericAlt.wholesalePrice}/${inv.unit}, ${genericAlt.stockQty} in stock).`
+          );
+          actionsTaken.push('applied_memory_substitution');
         } else {
           orderLines.push({ sku: inv.sku, qty: inv.requestedQty });
           bullets.push(

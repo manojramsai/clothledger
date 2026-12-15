@@ -2,8 +2,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { ROOT_DIR } from '../config.js';
+import { ConcurrencyLimiter, retryTransient } from '../utils/asyncControl.js';
 
-const RUNTIME_MEMORY_PATH = path.join(ROOT_DIR, 'data', 'runtime-memory.json');
+const DEFAULT_RUNTIME_MEMORY_PATH = path.join(ROOT_DIR, 'data', 'runtime-memory.json');
 
 const STOP_WORDS = new Set([
   'the', 'and', 'for', 'with', 'that', 'this', 'from', 'have', 'what', 'when',
@@ -51,12 +52,23 @@ function stringifyMetadata(meta = {}) {
  * so ClothLedger runs seamlessly both against live Hindsight Cloud/Docker and offline.
  */
 export class HindsightClient {
-  constructor(config, fetchImpl = globalThis.fetch) {
+  constructor(config, fetchImpl = globalThis.fetch, options = {}) {
     this.config = config;
     this.fetch = fetchImpl;
+    this.memoryPath =
+      options.memoryPath !== undefined
+        ? options.memoryPath
+        : config.hindsight?.memoryPath !== undefined
+          ? config.hindsight.memoryPath
+          : DEFAULT_RUNTIME_MEMORY_PATH;
+    this.limiter = new ConcurrencyLimiter(
+      options.maxConcurrent || config.hindsight?.maxConcurrent || 4
+    );
     this.banks = new Map();
     this.initializedBanks = new Set();
     this.reflectCache = new Map();
+    this._saveDirty = false;
+    this._savePromise = null;
     this.apiCalls = { config: 0, retain: 0, recall: 0, reflect: 0 };
     this.lastStatus = {
       configured: Boolean(config.hindsight?.apiUrl),
@@ -84,9 +96,10 @@ export class HindsightClient {
   }
 
   _loadLocalStore() {
+    if (!this.memoryPath) return;
     try {
-      if (fs.existsSync(RUNTIME_MEMORY_PATH)) {
-        const parsed = JSON.parse(fs.readFileSync(RUNTIME_MEMORY_PATH, 'utf8'));
+      if (fs.existsSync(this.memoryPath)) {
+        const parsed = JSON.parse(fs.readFileSync(this.memoryPath, 'utf8'));
         for (const [bankId, items] of Object.entries(parsed.banks || {})) {
           this.banks.set(bankId, Array.isArray(items) ? items : []);
         }
@@ -97,16 +110,39 @@ export class HindsightClient {
   }
 
   _saveLocalStore() {
-    try {
-      fs.mkdirSync(path.dirname(RUNTIME_MEMORY_PATH), { recursive: true });
-      const banksObj = Object.fromEntries(this.banks.entries());
-      fs.writeFileSync(
-        RUNTIME_MEMORY_PATH,
-        JSON.stringify({ updatedAt: new Date().toISOString(), banks: banksObj }, null, 2),
-        'utf8'
-      );
-    } catch {
-      // Non-fatal in read-only environments
+    if (!this.memoryPath) return;
+    this._saveDirty = true;
+    if (this._savePromise) return;
+    this._savePromise = this._drainSaves();
+  }
+
+  async _drainSaves() {
+    while (this._saveDirty && this.memoryPath) {
+      this._saveDirty = false;
+      const tmpPath = `${this.memoryPath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+      try {
+        await fs.promises.mkdir(path.dirname(this.memoryPath), { recursive: true });
+        const banksObj = Object.fromEntries(this.banks.entries());
+        await fs.promises.writeFile(
+          tmpPath,
+          JSON.stringify({ updatedAt: new Date().toISOString(), banks: banksObj }, null, 2),
+          'utf8'
+        );
+        await fs.promises.rename(tmpPath, this.memoryPath);
+      } catch {
+        try {
+          await fs.promises.unlink(tmpPath);
+        } catch {
+          // Ignore cleanup error
+        }
+      }
+    }
+    this._savePromise = null;
+  }
+
+  async flush() {
+    if (this._savePromise) {
+      await this._savePromise;
     }
   }
 
@@ -185,34 +221,38 @@ export class HindsightClient {
       throw new Error('HINDSIGHT_API_URL is not configured');
     }
     const url = `${baseUrl}${endpointPath}`;
-    const controller = new AbortController();
-    const timer = setTimeout(
-      () => controller.abort(),
-      timeoutOverrideMs || this.config.hindsight?.timeoutMs || 15000
-    );
+    return this.limiter.run(() =>
+      retryTransient(async () => {
+        const controller = new AbortController();
+        const timer = setTimeout(
+          () => controller.abort(),
+          timeoutOverrideMs || this.config.hindsight?.timeoutMs || 15000
+        );
 
-    try {
-      const init = {
-        method,
-        headers: this._headers(),
-        signal: controller.signal
-      };
-      if (body !== null && method !== 'GET' && method !== 'DELETE') {
-        init.body = JSON.stringify(body);
-      }
-      const res = await this.fetch(url, init);
-      if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        const err = new Error(`Hindsight request failed (HTTP ${res.status})`);
-        err.status = res.status;
-        throw err;
-      }
-      const data = await res.json().catch(() => ({}));
-      this._recordSuccess(res.status);
-      return { data, url, status: res.status };
-    } finally {
-      clearTimeout(timer);
-    }
+        try {
+          const init = {
+            method,
+            headers: this._headers(),
+            signal: controller.signal
+          };
+          if (body !== null && method !== 'GET' && method !== 'DELETE') {
+            init.body = JSON.stringify(body);
+          }
+          const res = await this.fetch(url, init);
+          if (!res.ok) {
+            await res.text().catch(() => '');
+            const err = new Error(`Hindsight request failed (HTTP ${res.status})`);
+            err.status = res.status;
+            throw err;
+          }
+          const data = await res.json().catch(() => ({}));
+          this._recordSuccess(res.status);
+          return { data, url, status: res.status };
+        } finally {
+          clearTimeout(timer);
+        }
+      })
+    );
   }
 
   async _postHindsight(endpointPath, body, timeoutOverrideMs = null) {
@@ -582,6 +622,7 @@ export class HindsightClient {
     return {
       ...this.lastStatus,
       apiCalls: { ...this.apiCalls },
+      limiter: this.limiter.stats(),
       bankPrefix: this.config.hindsight?.bankPrefix || 'clothledger',
       localBankCounts: Object.fromEntries(
         Array.from(this.banks.entries()).map(([bankId, list]) => [bankId, list.length])

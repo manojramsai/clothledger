@@ -5,18 +5,24 @@ import { ROOT_DIR } from '../config.js';
 import { CATALOG, findCatalogItem, searchCatalog } from '../data/catalog.js';
 import { cloneInitialShops } from '../data/shops.js';
 
-const RUNTIME_STATE_PATH = path.join(ROOT_DIR, 'data', 'runtime-state.json');
+const DEFAULT_RUNTIME_STATE_PATH = path.join(ROOT_DIR, 'data', 'runtime-state.json');
 
 /**
- * In-memory + JSON-persisted B2B wholesale ledger managing shop credit,
- * stock allocations, orders, exceptions, and conversation turn states.
+ * In-memory + atomic JSON-persisted B2B wholesale ledger managing shop credit,
+ * stock allocations, orders, exceptions, and bounded conversation turn states.
  */
 export class WholesaleLedger {
-  constructor() {
+  constructor(options = {}) {
+    this.statePath =
+      options.statePath === undefined ? DEFAULT_RUNTIME_STATE_PATH : options.statePath;
+    this.maxConversationMessages = options.maxConversationMessages || 60;
+    this.maxRecentOrders = options.maxRecentOrders || 50;
     this.shops = new Map();
     this.catalog = JSON.parse(JSON.stringify(CATALOG));
     this.conversations = new Map();
     this.turnCounts = new Map();
+    this._saveDirty = false;
+    this._savePromise = null;
     this._initDefaults();
     this._loadState();
   }
@@ -35,9 +41,10 @@ export class WholesaleLedger {
   }
 
   _loadState() {
+    if (!this.statePath) return;
     try {
-      if (!fs.existsSync(RUNTIME_STATE_PATH)) return;
-      const saved = JSON.parse(fs.readFileSync(RUNTIME_STATE_PATH, 'utf8'));
+      if (!fs.existsSync(this.statePath)) return;
+      const saved = JSON.parse(fs.readFileSync(this.statePath, 'utf8'));
       if (Array.isArray(saved.shops)) {
         for (const s of saved.shops) this.shops.set(s.id, s);
       }
@@ -59,26 +66,49 @@ export class WholesaleLedger {
     }
   }
 
+  _snapshotStateJson() {
+    return JSON.stringify(
+      {
+        updatedAt: new Date().toISOString(),
+        shops: Array.from(this.shops.values()),
+        catalog: this.catalog,
+        conversations: Object.fromEntries(this.conversations.entries()),
+        turnCounts: Object.fromEntries(this.turnCounts.entries())
+      },
+      null,
+      2
+    );
+  }
+
   _saveState() {
-    try {
-      fs.mkdirSync(path.dirname(RUNTIME_STATE_PATH), { recursive: true });
-      fs.writeFileSync(
-        RUNTIME_STATE_PATH,
-        JSON.stringify(
-          {
-            updatedAt: new Date().toISOString(),
-            shops: Array.from(this.shops.values()),
-            catalog: this.catalog,
-            conversations: Object.fromEntries(this.conversations.entries()),
-            turnCounts: Object.fromEntries(this.turnCounts.entries())
-          },
-          null,
-          2
-        ),
-        'utf8'
-      );
-    } catch {
-      // Ignore write failures in read-only environments
+    if (!this.statePath) return;
+    this._saveDirty = true;
+    if (this._savePromise) return;
+    this._savePromise = this._drainSaves();
+  }
+
+  async _drainSaves() {
+    while (this._saveDirty && this.statePath) {
+      this._saveDirty = false;
+      const tmpPath = `${this.statePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+      try {
+        await fs.promises.mkdir(path.dirname(this.statePath), { recursive: true });
+        await fs.promises.writeFile(tmpPath, this._snapshotStateJson(), 'utf8');
+        await fs.promises.rename(tmpPath, this.statePath);
+      } catch {
+        try {
+          await fs.promises.unlink(tmpPath);
+        } catch {
+          // Ignore cleanup failure
+        }
+      }
+    }
+    this._savePromise = null;
+  }
+
+  async flush() {
+    if (this._savePromise) {
+      await this._savePromise;
     }
   }
 
@@ -88,10 +118,34 @@ export class WholesaleLedger {
     this.shops.set(shopId, initial);
     this.conversations.set(shopId, []);
     this.turnCounts.set(shopId, 0);
-    // Reset catalog stock levels cleanly
-    this.catalog = JSON.parse(JSON.stringify(CATALOG));
+    // Note: intentionally preserve this.catalog across other shops; use resetAll() for full reset.
     this._saveState();
     return initial;
+  }
+
+  resetAll() {
+    this._initDefaults();
+    this._saveState();
+  }
+
+  upsertShop(shopData) {
+    if (!shopData || !shopData.id) throw new Error('shopData.id is required');
+    const existing = this.shops.get(shopData.id);
+    const merged = {
+      recentOrders: [],
+      openExceptions: [],
+      evolutionHistory: [],
+      paymentTerms: 'Net-30',
+      creditLimit: 250000,
+      outstandingBalance: 0,
+      ...existing,
+      ...shopData
+    };
+    this.shops.set(merged.id, merged);
+    if (!this.conversations.has(merged.id)) this.conversations.set(merged.id, []);
+    if (!this.turnCounts.has(merged.id)) this.turnCounts.set(merged.id, 0);
+    this._saveState();
+    return this.getShop(merged.id);
   }
 
   listShops() {
@@ -121,6 +175,9 @@ export class WholesaleLedger {
   appendMessage(shopId, msg) {
     const history = this.conversations.get(shopId) || [];
     history.push(msg);
+    if (history.length > this.maxConversationMessages) {
+      history.splice(0, history.length - this.maxConversationMessages);
+    }
     this.conversations.set(shopId, history);
     this._saveState();
     return history;
@@ -318,6 +375,9 @@ export class WholesaleLedger {
     };
 
     shop.recentOrders.unshift(orderRecord);
+    if (shop.recentOrders.length > this.maxRecentOrders) {
+      shop.recentOrders.length = this.maxRecentOrders;
+    }
     this._saveState();
 
     return {
