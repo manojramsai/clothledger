@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ClothLedger Memory Agent — B2B Textile Wholesale Assistant</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">CL</div>
+        <div>
+          <h1>ClothLedger Memory Agent</h1>
+          <p class="subtitle">VastraBridge B2B Wholesale Orders &amp; Exceptions • Powered by Hindsight</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="status-pills" aria-live="polite">
+          <span id="hindsightStatusPill" class="pill pill-muted">Hindsight: Checking…</span>
+          <span id="llmStatusPill" class="pill pill-muted">LLM: Checking…</span>
+        </div>
+        <button id="openCatalogBtn" type="button" class="btn btn-secondary">
+          Inventory Catalog
+        </button>
+        <button id="compareDemoBtn" type="button" class="btn btn-primary">
+          Compare Turn 1 vs Turn 10
+        </button>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Left Rail: Retail Shop Accounts & Ledger -->
+      <aside class="panel panel-left" aria-label="Retail shop accounts">
+        <div class="panel-header">
+          <h2>Retail Shop Accounts</h2>
+          <span class="badge">Per-Shop Bank</span>
+        </div>
+        <div id="shopList" class="shop-list" role="listbox" aria-label="Select a retail shop"></div>
+
+        <section id="shopSnapshot" class="shop-snapshot" aria-label="Selected shop ledger details"></section>
+      </aside>
+
+      <!-- Center Panel: Order & Exception Conversation Workflow -->
+      <section class="panel panel-center" aria-label="Shop order and exception workflow">
+        <div class="panel-header workflow-header">
+          <div>
+            <h2 id="activeShopTitle">Select a shop</h2>
+            <p id="activeShopMeta" class="meta-line"></p>
+          </div>
+          <div class="demo-controls">
+            <span id="turnBadge" class="turn-badge">Turn 0</span>
+            <button id="resetTurn1Btn" type="button" class="btn btn-ghost btn-sm" title="Clear shop bank to test cold-start Turn 1">
+              Turn 1 (Cold Start)
+            </button>
+            <button id="seedTurn10Btn" type="button" class="btn btn-accent btn-sm" title="Seed Turns 2-9 into Hindsight bank to test Turn 10">
+              Seed Turn 10
+            </button>
+          </div>
+        </div>
+
+        <div id="quickPrompts" class="quick-prompts" aria-label="Quick wholesale scenarios"></div>
+
+        <div id="chatStream" class="chat-stream" aria-live="polite"></div>
+
+        <form id="chatForm" class="composer">
+          <label for="chatInput" class="sr-only">Order request or exception message</label>
+          <textarea
+            id="chatInput"
+            rows="2"
+            placeholder="Type a wholesale order, stockout inquiry, or credit exception (e.g. '80m Pure Chanderi CHD-401-IVR and 30m BRC-512-EMR')…"
+            required
+          ></textarea>
+          <div class="composer-footer">
+            <label class="checkbox-inline">
+              <input id="retainToggle" type="checkbox" checked />
+              <span>Retain outcome to Hindsight after turn</span>
+            </label>
+            <button id="sendBtn" type="submit" class="btn btn-primary">Send Order Turn</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Right Rail: Live Hindsight Memory Inspector -->
+      <aside class="panel panel-right" aria-label="Hindsight Memory inspector">
+        <div class="panel-header">
+          <div>
+            <h2>Hindsight Memory</h2>
+            <p id="bankIdLabel" class="mono-sub">bank_id: —</p>
+            <p id="hindsightCallsLabel" class="mono-sub">Calls: 0 retain • 0 recall • 0 reflect</p>
+          </div>
+          <span id="memoryCountBadge" class="badge badge-indigo">0 facts</span>
+        </div>
+
+        <div class="memory-scroll">
+          <section class="memory-card reflect-card">
+            <div class="card-title-row">
+              <h3>Reflect Synthesis (Pre-Reply)</h3>
+              <div class="reflect-actions">
+                <span id="reflectLatency" class="tiny-meta"></span>
+                <button id="refreshReflectBtn" type="button" class="btn btn-ghost btn-xs">Refresh</button>
+              </div>
+            </div>
+            <div id="reflectContent" class="reflect-body">
+              Loading shop reflection…
+            </div>
+          </section>
+
+          <section class="memory-card">
+            <div class="card-title-row">
+              <h3>Recalled &amp; Retained Bank</h3>
+              <span id="recallLatency" class="tiny-meta"></span>
+            </div>
+            <div id="memoryList" class="memory-list"></div>
+          </section>
+
+          <form id="manualRetainForm" class="memory-card retain-box">
+            <h3>Retain Explicit Shop Rule</h3>
+            <label for="manualMemoryType" class="sr-only">Memory category</label>
+            <select id="manualMemoryType">
+              <option value="preference">Fabric / Substitution Preference</option>
+              <option value="credit_policy">Credit / Invoicing Policy</option>
+              <option value="exception_resolution">Exception Resolution</option>
+              <option value="delivery_constraint">Delivery / Dock Constraint</option>
+            </select>
+            <label for="manualMemoryText" class="sr-only">Rule or outcome to retain</label>
+            <textarea
+              id="manualMemoryText"
+              rows="2"
+              placeholder="e.g. Shop approved MDL-408-IVR (125 GSM) as permanent Chanderi substitute."
+              required
+            ></textarea>
+            <button type="submit" class="btn btn-secondary btn-sm">Retain to Hindsight</button>
+          </form>
+        </div>
+      </aside>
+    </main>
+
+    <!-- Turn 1 vs Turn 10 Comparison Modal -->
+    <dialog id="compareDialog" class="modal-dialog" aria-labelledby="compareDialogTitle">
+      <div class="modal-header">
+        <div>
+          <h2 id="compareDialogTitle">Turn 1 (Cold Start) vs Turn 10 (Hindsight Memory)</h2>
+          <p id="compareDialogSub" class="meta-line"></p>
+        </div>
+        <button id="closeCompareBtn" type="button" class="btn btn-ghost btn-sm" aria-label="Close comparison">
+          Close
+        </button>
+      </div>
+      <div id="compareBody" class="compare-grid"></div>
+    </dialog>
+
+    <!-- Wholesale Catalog Modal -->
+    <dialog id="catalogDialog" class="modal-dialog" aria-labelledby="catalogDialogTitle">
+      <div class="modal-header">
+        <div>
+          <h2 id="catalogDialogTitle">VastraBridge Wholesale Textile &amp; Apparel Catalog</h2>
+          <p class="meta-line">Live stock levels, GSM specs, MOQs, and pre-mapped substitute SKUs</p>
+        </div>
+        <button id="closeCatalogBtn" type="button" class="btn btn-ghost btn-sm" aria-label="Close catalog">
+          Close
+        </button>
+      </div>
+      <div class="table-wrap">
+        <table class="catalog-table">
+          <thead>
+            <tr>
+              <th>SKU</th>
+              <th>Item &amp; Composition</th>
+              <th>Color / Size</th>
+              <th>GSM</th>
+              <th>Wholesale</th>
+              <th>Stock</th>
+              <th>Substitutes</th>
+            </tr>
+          </thead>
+          <tbody id="catalogTableBody"></tbody>
+        </table>
+      </div>
+    </dialog>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>

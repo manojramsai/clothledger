@@ -1,0 +1,15 @@
+{
+  "name": "clothledger-memory-agent",
+  "version": "0.1.0",
+  "description": "B2B cloth wholesale order and exception assistant powered by Hindsight memory",
+  "type": "module",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

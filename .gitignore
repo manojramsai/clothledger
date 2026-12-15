@@ -1,0 +1,6 @@
+node_modules/
+.env
+data/runtime-memory.json
+data/runtime-state.json
+.DS_Store
+.env
