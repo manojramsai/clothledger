@@ -528,7 +528,7 @@ export class HindsightClient {
             query,
             budget: options.budget || 'low'
           },
-          this.config.hindsight?.timeoutMs || 15000
+          Math.max(25000, this.config.hindsight?.timeoutMs || 25000)
         );
 
         const memories = data.based_on?.memories || data.citations || [];

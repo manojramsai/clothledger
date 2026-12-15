@@ -110,7 +110,7 @@ export function getConfig() {
       apiKey: llmApiKey,
       model: (process.env.LLM_MODEL || defaultModel).trim(),
       fallbackModel: (process.env.LLM_FALLBACK_MODEL || defaultFallbackModel).trim(),
-      timeoutMs: Number(process.env.LLM_TIMEOUT_MS || 20000),
+      timeoutMs: Number(process.env.LLM_TIMEOUT_MS || 25000),
       enabled: Boolean(llmApiKey)
     }
   };

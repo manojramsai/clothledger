@@ -5,6 +5,7 @@ import { getConfig } from '../src/config.js';
 import { HindsightClient } from '../src/hindsight/client.js';
 import { WholesaleLedger } from '../src/domain/ledger.js';
 import { LlmAgentEngine } from '../src/llm/client.js';
+import { ClothLedgerOrchestrator } from '../src/orchestrator.js';
 import { createApp } from '../server.js';
 
 async function invokeRoute(handler, method, url, bodyObj = null) {
@@ -73,10 +74,12 @@ test('HindsightClient sends retain, recall, and reflect to configured per-shop b
         apiUrl: 'https://hindsight.example.test',
         apiKey: 'hsk_test_123',
         bankPrefix: 'clothledger',
-        timeoutMs: 3000
+        timeoutMs: 3000,
+        memoryPath: null
       }
     },
-    fakeFetch
+    fakeFetch,
+    { memoryPath: null }
   );
 
   const retainRes = await client.retain('kaveri-silk-house', 'Shop approved MDL-408-IVR', {
@@ -104,7 +107,7 @@ test('HindsightClient sends retain, recall, and reflect to configured per-shop b
 });
 
 test('LlmAgentEngine safely falls back to plain completion when tool calling fails', async () => {
-  const ledger = new WholesaleLedger();
+  const ledger = new WholesaleLedger({ statePath: null });
   ledger.resetShop('kaveri-silk-house');
   const shop = ledger.getShop('kaveri-silk-house');
 
@@ -159,12 +162,17 @@ test('LlmAgentEngine safely falls back to plain completion when tool calling fai
 });
 
 test('End-to-end API demonstrates Turn 1 cold start vs Turn 10 memory-guided resolution', async () => {
+  const isoLedger = new WholesaleLedger({ statePath: null });
+  const isoConfig = {
+    port: 0,
+    hindsight: { apiUrl: '', apiKey: '', bankPrefix: 'clothledger-test', timeoutMs: 2000, enabled: false, memoryPath: null },
+    llm: { enabled: false, baseUrl: '', apiKey: '', model: 'openai/gpt-oss-120b', fallbackModel: 'qwen/qwen3-32b' }
+  };
+  const isoHindsight = new HindsightClient(isoConfig, globalThis.fetch, { memoryPath: null });
   const { handler } = createApp({
-    config: {
-      port: 0,
-      hindsight: { apiUrl: '', apiKey: '', bankPrefix: 'clothledger-test', timeoutMs: 2000, enabled: false },
-      llm: { enabled: false, baseUrl: '', apiKey: '', model: 'openai/gpt-oss-120b', fallbackModel: 'qwen/qwen3-32b' }
-    }
+    config: isoConfig,
+    ledger: isoLedger,
+    hindsight: isoHindsight
   });
 
   const healthRes = await invokeRoute(handler, 'GET', '/api/health');
@@ -235,7 +243,7 @@ test('HindsightClient ensureBank, retainBatch, and 401/402 diagnostics work as e
     return new Response('{}', { status: 200 });
   };
 
-  const ledger = new WholesaleLedger();
+  const ledger = new WholesaleLedger({ statePath: null });
   const shop = ledger.getShop('noor-apparel-hub');
   const client = new HindsightClient(
     {
@@ -243,10 +251,12 @@ test('HindsightClient ensureBank, retainBatch, and 401/402 diagnostics work as e
         apiUrl: 'https://api.hindsight.ai',
         apiKey: 'hsk_test',
         bankPrefix: 'clothledger',
-        timeoutMs: 3000
+        timeoutMs: 3000,
+        memoryPath: null
       }
     },
-    fakeFetch
+    fakeFetch,
+    { memoryPath: null }
   );
 
   const bankInit = await client.ensureBank(shop);
@@ -267,7 +277,7 @@ test('HindsightClient ensureBank, retainBatch, and 401/402 diagnostics work as e
 });
 
 test('LlmAgentEngine handles Vertex Express function calling and AQ key routing', async () => {
-  const ledger = new WholesaleLedger();
+  const ledger = new WholesaleLedger({ statePath: null });
   ledger.resetShop('kaveri-silk-house');
   const shop = ledger.getShop('kaveri-silk-house');
 
@@ -364,4 +374,236 @@ test('getConfig auto-routes Google AQ/AIza keys and Groq keys cleanly', () => {
   } finally {
     process.env = savedEnv;
   }
+});
+
+test('Server validates /api/demo/mode and rejects oversized payloads with 413', async () => {
+  const ledger = new WholesaleLedger({ statePath: null });
+  const hindsight = new HindsightClient(
+    { hindsight: { apiUrl: '', bankPrefix: 'test', memoryPath: null } },
+    globalThis.fetch,
+    { memoryPath: null }
+  );
+  const llm = new LlmAgentEngine({ llm: { enabled: false } }, ledger);
+  const orchestrator = new ClothLedgerOrchestrator({ ledger, hindsight, llm });
+  const { handler } = createApp({
+    config: { hindsight: { apiUrl: '' }, llm: { enabled: false } },
+    ledger,
+    hindsight,
+    llm,
+    orchestrator
+  });
+
+  const badMode = await invokeRoute(handler, 'POST', '/api/demo/mode', {
+    shopId: 'kaveri-silk-house',
+    mode: 'invalid_mode'
+  });
+  assert.equal(badMode.statusCode, 400);
+  assert.equal(badMode.body.code, 'VALIDATION_ERROR');
+
+  const badShop = await invokeRoute(handler, 'POST', '/api/demo/compare', {
+    shopId: '../bad/path'
+  });
+  assert.equal(badShop.statusCode, 400);
+  assert.equal(badShop.body.code, 'VALIDATION_ERROR');
+
+  // Compare Turn 1 vs Turn 10 must NOT mutate live catalog stock or shop balance
+  const stockBefore = ledger.getCatalogSku('MDL-408-IVR').stockQty;
+  const balBefore = ledger.getShop('kaveri-silk-house').outstandingBalance;
+  const compareRes = await invokeRoute(handler, 'POST', '/api/demo/compare', {
+    shopId: 'kaveri-silk-house'
+  });
+  assert.equal(compareRes.statusCode, 200);
+  assert.equal(ledger.getCatalogSku('MDL-408-IVR').stockQty, stockBefore);
+  assert.equal(ledger.getShop('kaveri-silk-house').outstandingBalance, balBefore);
+
+  // Oversized payload > 1MB returns 413 PAYLOAD_TOO_LARGE
+  const hugeReq = Readable.from([Buffer.alloc(1_100_000, 'a')]);
+  hugeReq.method = 'POST';
+  hugeReq.url = '/api/chat';
+  hugeReq.headers = { host: 'localhost:3000' };
+  const hugeRes = await new Promise((resolve) => {
+    const chunks = [];
+    let statusCode = 200;
+    const res = new Writable({
+      write(chunk, _e, cb) {
+        chunks.push(Buffer.from(chunk));
+        cb();
+      }
+    });
+    res.writeHead = (c) => {
+      statusCode = c;
+    };
+    res.on('finish', () => {
+      resolve({ statusCode, body: JSON.parse(Buffer.concat(chunks).toString('utf8')) });
+    });
+    handler(hugeReq, res);
+  });
+  assert.equal(hugeRes.statusCode, 413);
+  assert.equal(hugeRes.body.code, 'PAYLOAD_TOO_LARGE');
+});
+
+test('Stage 2 (10 deals): handles concurrent multi-shop load, throttling, 429 retries, and isolated memory banks', async () => {
+  let inflightHindsight = 0;
+  let maxInflightHindsight = 0;
+  let simulated429Fired = false;
+  const remoteBanks = new Map();
+
+  const fakeHindsightFetch = async (url, init) => {
+    inflightHindsight += 1;
+    maxInflightHindsight = Math.max(maxInflightHindsight, inflightHindsight);
+    await new Promise((r) => setTimeout(r, 8));
+    try {
+      // Trigger one transient 429 to verify retryTransient recovers cleanly
+      if (!simulated429Fired && url.endsWith('/memories/recall')) {
+        simulated429Fired = true;
+        return new Response(JSON.stringify({ error: 'rate limited' }), { status: 429 });
+      }
+      const match = url.match(/\/banks\/([^/]+)/);
+      const bankId = match ? decodeURIComponent(match[1]) : 'default';
+      if (!remoteBanks.has(bankId)) remoteBanks.set(bankId, []);
+
+      if (init.method === 'PUT') {
+        return new Response(JSON.stringify({ bank_id: bankId }), { status: 200 });
+      }
+      if (url.endsWith('/memories')) {
+        const body = JSON.parse(init.body);
+        for (const item of body.items || []) {
+          remoteBanks.get(bankId).push({
+            id: `rm_${remoteBanks.get(bankId).length + 1}`,
+            text: item.content,
+            type: item.metadata?.type || 'order_outcome',
+            scores: { final: 0.91 }
+          });
+        }
+        return new Response(JSON.stringify({ success: true }), { status: 200 });
+      }
+      if (url.endsWith('/memories/recall')) {
+        return new Response(JSON.stringify({ results: remoteBanks.get(bankId).slice(-6) }), {
+          status: 200
+        });
+      }
+      if (url.endsWith('/reflect')) {
+        const items = remoteBanks.get(bankId);
+        return new Response(
+          JSON.stringify({
+            text: items.length ? items.map((i) => i.text).join(' | ') : 'Cold start',
+            based_on: { memories: items.slice(-3) }
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response('{}', { status: 200 });
+    } finally {
+      inflightHindsight -= 1;
+    }
+  };
+
+  const config = {
+    hindsight: {
+      apiUrl: 'https://api.hindsight.test',
+      apiKey: 'hsk_stage2',
+      bankPrefix: 'clothledger-s2',
+      timeoutMs: 4000,
+      retainTimeoutMs: 4000,
+      maxConcurrent: 3,
+      memoryPath: null
+    },
+    llm: { enabled: false }
+  };
+
+  const ledger = new WholesaleLedger({ statePath: null });
+  // Add a 4th dynamic shop with tight credit ceiling (no split-release approval)
+  ledger.upsertShop({
+    id: 'deccan-handloom-mart',
+    name: 'Deccan Handloom Mart',
+    city: 'Vijayawada',
+    owner: 'Venkatesh Rao',
+    gstin: '37AABCD4190Q1Z4',
+    tier: 'Regional Wholesaler',
+    paymentTerms: 'Net-15',
+    creditLimit: 50000,
+    outstandingBalance: 42000
+  });
+
+  const hindsight = new HindsightClient(config, fakeHindsightFetch, {
+    memoryPath: null,
+    maxConcurrent: 3
+  });
+  const llm = new LlmAgentEngine(config, ledger);
+  const orchestrator = new ClothLedgerOrchestrator({ ledger, hindsight, llm });
+
+  // Seed rules for the 3 core shops (without polluting other shops' catalog)
+  await orchestrator.retainManualMemory({
+    shopId: 'kaveri-silk-house',
+    type: 'preference',
+    content: 'Kaveri Silk rejects polyester CHD-402-IVR and approved MDL-408-IVR; also prefers dye-locked BRC-515-EMR over dye-lot BRC-512-EMR. Delivery only Tuesdays and Thursdays.'
+  });
+  await orchestrator.retainManualMemory({
+    shopId: 'metro-menswear-co',
+    type: 'credit_policy',
+    content: 'Metro Menswear approves split-release 50% UPI advance above 90% credit limit, and approved LNC-209-WHT (172 GSM) for LIN-201-WHT stockout.'
+  });
+  await orchestrator.retainManualMemory({
+    shopId: 'noor-apparel-hub',
+    type: 'exception_resolution',
+    content: 'Noor Boutique banned RYN-601-TER after shrinkage; auto-switch to CMB-608-TER with no-backorder policy.'
+  });
+  await orchestrator.retainManualMemory({
+    shopId: 'deccan-handloom-mart',
+    type: 'credit_policy',
+    content: 'Deccan Handloom strictly enforces Net-15 credit hold when over ₹50,000 limit; do not split-release.'
+  });
+
+  const initialModalStock = ledger.getCatalogSku('MDL-408-IVR').stockQty;
+  const initialLinenBlendStock = ledger.getCatalogSku('LNC-209-WHT').stockQty;
+
+  // Fire 10 realistic B2B cloth deals concurrently across 4 shops (including concurrent deals on SAME shop!)
+  const dealSpecs = [
+    { shopId: 'kaveri-silk-house', message: 'Deal 1: 30m CHD-401-IVR and 20m BRC-512-EMR.' },
+    { shopId: 'metro-menswear-co', message: 'Deal 2: 30m LIN-201-WHT and 24 pcs GZA-110-OXB.' },
+    { shopId: 'noor-apparel-hub', message: 'Deal 3: 40m RYN-601-TER and 24 pcs TNC-614-TER.' },
+    { shopId: 'deccan-handloom-mart', message: 'Deal 4: 30m CMB-608-TER and 20 pcs TRS-318-CHR.' },
+    { shopId: 'kaveri-silk-house', message: 'Deal 5: Repeat 25m CHD-401-IVR for bridal studio.' },
+    { shopId: 'metro-menswear-co', message: 'Deal 6: 35m LIN-201-WHT for tailoring batch.' },
+    { shopId: 'noor-apparel-hub', message: 'Deal 7: 40m RYN-601-TER for weekend drop.' },
+    { shopId: 'kaveri-silk-house', message: 'Deal 8: 25m BRC-512-EMR festive run.' },
+    { shopId: 'metro-menswear-co', message: 'Deal 9: 24 pcs GZA-110-OXB formal restock.' },
+    { shopId: 'noor-apparel-hub', message: 'Deal 10: 24 pcs TNC-614-TER resort top-up.' }
+  ];
+
+  const results = await Promise.all(
+    dealSpecs.map((d) => orchestrator.handleChatTurn({ shopId: d.shopId, message: d.message }))
+  );
+
+  assert.equal(results.length, 10);
+  for (const r of results) {
+    assert.ok(!r.error, `Unexpected deal error: ${r.error}`);
+    assert.equal(r.hindsightTrace.recall.mode, 'live-hindsight');
+    assert.ok(r.assistantMessage.meta.orderCreated, 'Every deal should stage/confirm an order');
+  }
+
+  // Verify 429 retry recovered and limiter capped concurrent outbound calls <= 3
+  assert.equal(simulated429Fired, true);
+  assert.ok(maxInflightHindsight <= 3, `Expected max inflight <= 3, got ${maxInflightHindsight}`);
+
+  // Verify strict turn ordering per shop via KeyedMutex
+  assert.equal(ledger.getShop('kaveri-silk-house').turnCount, 3);
+  assert.equal(ledger.getShop('metro-menswear-co').turnCount, 3);
+  assert.equal(ledger.getShop('noor-apparel-hub').turnCount, 3);
+  assert.equal(ledger.getShop('deccan-handloom-mart').turnCount, 1);
+
+  // Verify exact stock deductions across concurrent deals (no double-spend / lost updates)
+  // Kaveri substituted 30m + 25m = 55m of MDL-408-IVR
+  assert.equal(ledger.getCatalogSku('MDL-408-IVR').stockQty, initialModalStock - 55);
+  // Metro substituted 30m + 35m = 65m of LNC-209-WHT
+  assert.equal(ledger.getCatalogSku('LNC-209-WHT').stockQty, initialLinenBlendStock - 65);
+
+  // Verify Deccan Handloom hit Credit Hold (not Split-Release) and preserved bank isolation
+  const deccanOrder = results[3].assistantMessage.meta.orderCreated;
+  assert.match(deccanOrder.status, /Credit Hold/i);
+  assert.ok(remoteBanks.get('clothledger-s2-deccan-handloom-mart').length >= 1);
+  assert.equal(
+    remoteBanks.get('clothledger-s2-kaveri-silk-house').some((m) => m.text.includes('Deccan')),
+    false
+  );
 });

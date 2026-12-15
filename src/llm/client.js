@@ -486,25 +486,30 @@ export class LlmAgentEngine {
             `**Stock Exception on ${inv.sku} (${inv.name})**: Only ${inv.stockQty} ${inv.unit} on hand vs ${inv.requestedQty} requested (mill restock ${inv.leadTimeDays} days). Candidate substitutes: ${subOptions}. *Please confirm which substitute spec and GSM you accept before I stage the order.*`
           );
         } else {
-          // Use recalled Hindsight memory to pick the exact approved substitute!
-          let chosen = null;
-          for (const sub of inv.substitutes) {
-            if (memoryTexts.includes(sub.sku.toLowerCase()) && !memoryTexts.includes(`rejects polyester`) && sub.canFulfill) {
-              chosen = sub;
-              break;
-            }
-          }
-          if (!chosen) {
-            // Respect explicit rejections (e.g. rejects CHD-402-IVR or LNC-204-WHT or GZA-112-OXB)
-            chosen = inv.substitutes.find((s) => {
-              const sLower = s.sku.toLowerCase();
-              if (!s.canFulfill) return false;
-              if (sLower === 'chd-402-ivr' && memoryTexts.includes('rejects polyester')) return false;
-              if (sLower === 'lnc-204-wht' && memoryTexts.includes('rejected lightweight')) return false;
-              if (sLower === 'gza-112-oxb' && memoryTexts.includes('never accepts regular fit')) return false;
+          // Use recalled Hindsight memory to pick the exact approved substitute while avoiding rejected specs
+          const memClauses = memoryTexts.split(/[.;|\n]+|\b(?:and|but|while|whereas)\b/i);
+          const isRejectedSub = (sub) => {
+            const sLower = sub.sku.toLowerCase();
+            if (
+              memClauses.some(
+                (clause) =>
+                  clause.includes(sLower) &&
+                  /\b(rejects?|banned|never accepts?|do not use|avoid(?:ing)?)\b/i.test(clause)
+              )
+            ) {
               return true;
-            });
-          }
+            }
+            if (sLower === 'chd-402-ivr' && memoryTexts.includes('rejects polyester')) return true;
+            if (sLower === 'lnc-204-wht' && memoryTexts.includes('rejected lightweight')) return true;
+            if (sLower === 'gza-112-oxb' && memoryTexts.includes('never accepts regular fit')) return true;
+            return false;
+          };
+
+          let chosen =
+            inv.substitutes.find(
+              (sub) => sub.canFulfill && !isRejectedSub(sub) && memoryTexts.includes(sub.sku.toLowerCase())
+            ) ||
+            inv.substitutes.find((sub) => sub.canFulfill && !isRejectedSub(sub));
 
           if (chosen) {
             orderLines.push({ sku: chosen.sku, qty: inv.requestedQty });
@@ -548,7 +553,11 @@ export class LlmAgentEngine {
       let creditNote = `Credit OK (${creditAfterResolve.projectedUtilizationPct}% projected utilization on ${shop.paymentTerms}).`;
 
       if (creditAfterResolve.exceedsCreditLimit) {
-        if (memoryTexts.includes('split-release') || memoryTexts.includes('50% upi/neft advance')) {
+        const splitReleaseBlocked = /\b(do not|never|no|forbids?|rejects?)\s+split[- ]release\b/i.test(memoryTexts);
+        const splitReleaseApproved =
+          !splitReleaseBlocked &&
+          (memoryTexts.includes('split-release') || memoryTexts.includes('50% upi/neft advance'));
+        if (splitReleaseApproved) {
           exceptionAction = 'split_release';
           creditNote = `**Split-Release Applied from Memory**: Order total ₹${resolvedTotal.toLocaleString('en-IN')} exceeds ₹${creditAfterResolve.creditHeadroom.toLocaleString('en-IN')} headroom by ₹${creditAfterResolve.overLimitAmount.toLocaleString('en-IN')}. Staged split-release with **₹${creditAfterResolve.recommendedSplitAdvance.toLocaleString('en-IN')}** instant UPI/NEFT advance so tailoring dispatch is unblocked.`;
         } else {
