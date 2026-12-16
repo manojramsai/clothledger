@@ -133,7 +133,17 @@ export class ClothLedgerOrchestrator {
           orderCreated: agentOut.orderCreated,
           recalledCount: recallRes.results.length,
           hindsightMode: recallRes.mode,
-          retainedMemoryId: retainRes?.memory?.id || null
+          retainedMemoryId: retainRes?.memory?.id || null,
+          memoryBankId: recallRes.bankId,
+          recalledMemories: recallRes.results.map(({ id, type, text, score }) => ({
+            id,
+            type,
+            text,
+            score
+          })),
+          reflectionText: reflectRes.text,
+          retainedMemoryText: retainRes?.memory?.text || null,
+          priorOrderRecalled: recallRes.results.some((memory) => memory.type === 'order_outcome')
         }
       };
       this.ledger.appendMessage(shopId, assistantMsg);
@@ -312,6 +322,7 @@ export class ClothLedgerOrchestrator {
       shopId,
       shopName: shop.name,
       bankId: this.hindsight.getBankId(shopId),
+      comparisonSource: 'synthetic-fixture-history',
       turn1: {
         prompt: promptTurn1,
         recalledCount: 0,

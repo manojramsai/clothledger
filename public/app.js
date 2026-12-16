@@ -317,6 +317,13 @@ function renderConversation(conversation) {
         metaRow.appendChild(orderTag);
       }
 
+      if (msg.meta.priorOrderRecalled) {
+        const repeatTag = document.createElement('span');
+        repeatTag.className = 'meta-tag meta-tag-good';
+        repeatTag.textContent = 'Prior order recalled';
+        metaRow.appendChild(repeatTag);
+      }
+
       if (msg.meta.retainedMemoryId) {
         const retainTag = document.createElement('span');
         retainTag.className = 'meta-tag meta-tag-good';
@@ -325,6 +332,50 @@ function renderConversation(conversation) {
       }
 
       card.appendChild(metaRow);
+
+      if (msg.meta.reflectionText || msg.meta.recalledMemories?.length || msg.meta.retainedMemoryText) {
+        const evidence = document.createElement('details');
+        evidence.className = 'turn-memory-evidence';
+        const summary = document.createElement('summary');
+        summary.textContent = `Hindsight evidence • ${msg.meta.recalledCount || 0} recalled${msg.meta.retainedMemoryText ? ' • outcome retained' : ''}`;
+        evidence.appendChild(summary);
+
+        const bank = document.createElement('p');
+        bank.className = 'tiny-meta';
+        bank.textContent = `Source bank: ${msg.meta.memoryBankId || 'unknown'}`;
+        evidence.appendChild(bank);
+
+        const reflectLabel = document.createElement('strong');
+        reflectLabel.textContent = 'Reflect';
+        evidence.appendChild(reflectLabel);
+        const reflectText = document.createElement('p');
+        reflectText.textContent = msg.meta.reflectionText || 'No reflection returned.';
+        evidence.appendChild(reflectText);
+
+        const recalled = msg.meta.recalledMemories || [];
+        if (recalled.length) {
+          const recalledLabel = document.createElement('strong');
+          recalledLabel.textContent = 'Recalled memories';
+          evidence.appendChild(recalledLabel);
+          const recalledList = document.createElement('ul');
+          for (const memory of recalled) {
+            const item = document.createElement('li');
+            item.textContent = `${memory.type || 'memory'}${memory.score !== undefined ? ` • ${memory.score}` : ''}: ${memory.text}`;
+            recalledList.appendChild(item);
+          }
+          evidence.appendChild(recalledList);
+        }
+
+        if (msg.meta.retainedMemoryText) {
+          const retainedLabel = document.createElement('strong');
+          retainedLabel.textContent = 'Retained outcome';
+          evidence.appendChild(retainedLabel);
+          const retainedText = document.createElement('p');
+          retainedText.textContent = msg.meta.retainedMemoryText;
+          evidence.appendChild(retainedText);
+        }
+        card.appendChild(evidence);
+      }
     }
 
     el.chatStream.appendChild(card);
@@ -553,7 +604,7 @@ el.compareDemoBtn.addEventListener('click', async () => {
       body: JSON.stringify({ shopId: state.activeShopId })
     });
 
-    el.compareDialogSub.textContent = `${data.shopName} • bank_id: ${data.bankId}`;
+    el.compareDialogSub.textContent = `${data.shopName} • bank_id: ${data.bankId} • Synthetic fixture-history replay`;
     el.compareBody.textContent = '';
 
     const buildCol = (title, isTurn10, block) => {

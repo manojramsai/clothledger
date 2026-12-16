@@ -650,6 +650,31 @@ select:focus-visible,
   background: var(--emerald-soft);
 }
 
+.turn-memory-evidence {
+  margin-top: 9px;
+  padding: 8px 10px;
+  border: 1px solid #c7d2fe;
+  border-radius: 8px;
+  background: #f5f7ff;
+  font-size: 12px;
+}
+
+.turn-memory-evidence summary {
+  color: #3730a3;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.turn-memory-evidence p {
+  margin: 5px 0 8px;
+  white-space: pre-wrap;
+}
+
+.turn-memory-evidence ul {
+  margin: 5px 0 8px;
+  padding-left: 18px;
+}
+
 .memory-item-top {
   display: flex;
   justify-content: space-between;
