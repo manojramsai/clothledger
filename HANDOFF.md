@@ -12,10 +12,11 @@ Hey! Here is everything needed to verify, record, submit, and publish **ClothLed
    git status --short
    git ls-files .env data/   # Must print nothing
    ```
-2. Run all unit/concurrency tests (`9/9`) and the synthetic 25-deal benchmark (`25/25`):
+2. Run all unit/concurrency tests (`10/10`) and synthetic multi-dealer benchmarks (`25/25` and `60/60`):
    ```bash
    npm test
    npm run benchmark
+   npm run benchmark:scale
    npm run demo:check
    ```
 3. Ensure `.env` exists locally (gitignored) with `HINDSIGHT_API_URL`, `HINDSIGHT_API_KEY`, and `LLM_API_KEY` (never commit or screenshot `.env`).

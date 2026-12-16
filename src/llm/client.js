@@ -499,14 +499,17 @@ export class LlmAgentEngine {
           );
         } else {
           // Use recalled Hindsight memory to pick the exact approved substitute while avoiding rejected specs
-          const memClauses = memoryTexts.split(/[.;|\n]+|\b(?:and|but|while|whereas)\b/i);
+          const memClauses = memoryTexts.split(
+            /[.;|\n]+|\b(?:and|but|while|whereas)\b|,\s*(?=(?:approved?|prefers?|accepts?|allows?|uses?|switched?|rejects?|banned|never|do\s+not)\b)/i
+          );
           const isRejectedSub = (sub) => {
             const sLower = sub.sku.toLowerCase();
             if (
               memClauses.some(
                 (clause) =>
                   clause.includes(sLower) &&
-                  /\b(rejects?|banned|never accepts?|do not use|avoid(?:ing)?)\b/i.test(clause)
+                  /\b(rejects?|banned|never accepts?|do not use|avoid(?:ing)?)\b/i.test(clause) &&
+                  !/\b(approved?|prefers?|accepts?|auto-substitute)\b/i.test(clause)
               )
             ) {
               return true;

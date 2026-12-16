@@ -8,6 +8,7 @@ import { LlmAgentEngine } from '../src/llm/client.js';
 import { ClothLedgerOrchestrator } from '../src/orchestrator.js';
 import { createApp } from '../server.js';
 import { runSynthetic25DealBenchmark } from '../scripts/benchmark-25-deals.mjs';
+import { runSynthetic60DealBenchmark } from '../scripts/benchmark-60-deals.mjs';
 import { LIVE_DEMO_SCENARIO } from '../src/data/liveDemoScenario.js';
 
 async function invokeRoute(handler, method, url, bodyObj = null) {
@@ -215,6 +216,11 @@ test('End-to-end API demonstrates Turn 1 cold start vs Turn 10 memory-guided res
 
   assert.equal(turn10Chat.turn, 10);
   assert.ok(turn10Chat.hindsightTrace.recall.results.length > 0);
+  assert.equal(turn10Chat.assistantMessage.meta.memoryBankId, turn10Chat.bankId);
+  assert.ok(turn10Chat.assistantMessage.meta.reflectionText);
+  assert.ok(turn10Chat.assistantMessage.meta.recalledMemories.length > 0);
+  assert.equal(turn10Chat.assistantMessage.meta.priorOrderRecalled, true);
+  assert.ok(turn10Chat.assistantMessage.meta.retainedMemoryText);
   assert.ok(turn10Chat.assistantMessage.meta.orderCreated);
   const orderedSkus = turn10Chat.assistantMessage.meta.orderCreated.items.map((i) => i.sku);
   assert.deepEqual(orderedSkus, ['MDL-408-IVR', 'BRC-515-EMR']);
@@ -228,6 +234,7 @@ test('End-to-end API demonstrates Turn 1 cold start vs Turn 10 memory-guided res
 
   assert.equal(compare.turn1.recalledCount, 0);
   assert.ok(compare.turn10.recalledCount >= 3);
+  assert.equal(compare.comparisonSource, 'synthetic-fixture-history');
   assert.ok(compare.turn10.orderCreated);
   assert.match(compare.turn10.orderCreated.status, /Split-Release/i);
 });
@@ -641,4 +648,41 @@ test('Stage 3 (25 synthetic deals): validates throughput, memory checkpoints, an
   assert.ok(report.exceptionBreakdown.autoSubstitutedCount >= 8);
   assert.ok(report.exceptionBreakdown.splitReleaseCount >= 4);
   assert.equal(report.exceptionBreakdown.creditHoldCount, 2);
+});
+
+test('Stage 4 (60 synthetic deals across 12 dealers): validates C1->C4 checkpoints, cold-start onboarding, repeat recognition, and synthetic $50/mo ROI', async () => {
+  const report = await runSynthetic60DealBenchmark({ live: false, waveSize: 6 });
+  assert.equal(report.meta.datasetType, 'SYNTHETIC_SCALE_BENCHMARK_DATASET');
+  assert.equal(report.meta.synthetic, true);
+  assert.equal(report.totals.dealsAttempted, 60);
+  assert.equal(report.totals.http200Count, 60);
+  assert.equal(report.totals.failedDeals, 0);
+  assert.equal(report.totals.shopsCount, 12);
+
+  // Memory checkpoints C1 -> C2 -> C3 -> C4 strictly increase in recalled facts
+  const { C1, C2, C3, C4 } = report.memoryCheckpoints;
+  assert.equal(C1.coldStartEscalations, 3);
+  assert.equal(C2.coldStartEscalations, 0);
+  assert.equal(C3.coldStartEscalations, 0);
+  assert.equal(C4.coldStartEscalations, 0);
+  assert.ok(C2.avgRecalledMemories > C1.avgRecalledMemories);
+  assert.ok(C3.avgRecalledMemories > C2.avgRecalledMemories);
+  assert.ok(C4.avgRecalledMemories > C3.avgRecalledMemories);
+
+  // Verify cold-start onboarding dealers learned mid-run and resolved 100% of C2-C4 repeat orders
+  for (const shopId of ['ahmedabad-cotton-house', 'varanasi-loom-guild', 'indore-suiting-arcade']) {
+    const dealer = report.sameDealerRepeatRecognition.find((d) => d.shopId === shopId);
+    assert.ok(dealer);
+    assert.equal(dealer.firstDealRecalled, 0);
+    assert.equal(dealer.firstDealOutcome, 'COLD_START_ESCALATION');
+    assert.ok(dealer.recallGrowth >= 5);
+    assert.match(dealer.c2ToC4RepeatOrdersResolved, /^(\d+)\/\1$/);
+  }
+
+  assert.equal(report.b2bValueStory.syntheticProjection, true);
+  assert.equal(report.b2bValueStory.monthlyPriceUsd, 50);
+  assert.ok(report.b2bValueStory.exceptionRescuedGmvInr > 0);
+  assert.ok(report.exceptionBreakdown.autoSubstitutedCount >= 20);
+  assert.ok(report.exceptionBreakdown.splitReleaseCount >= 10);
+  assert.equal(report.exceptionBreakdown.creditHoldCount, 8);
 });

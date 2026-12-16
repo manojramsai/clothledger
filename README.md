@@ -30,15 +30,19 @@ Every retail shop gets its own isolated Hindsight memory bank (`bank_id = <HINDS
 
 ---
 
-## $50/Month B2B Value Story & Synthetic 25-Deal Benchmark
+## $50/Month B2B Value Story & Synthetic Multi-Dealer Benchmarks
 
-> **Synthetic Benchmark Disclosure:** The 25-deal dataset in [synthetic25Deals.js](file:///Users/manoj/soloperform/src/data/synthetic25Deals.js) (`SYNTHETIC_BENCHMARK_DATASET`) is **explicitly synthetic** test data designed to benchmark multi-shop concurrency, memory checkpoints, and B2B unit economics across 8 local textile shops.
+> **Synthetic Benchmark Disclosure:** Both [synthetic25Deals.js](file:///Users/manoj/soloperform/src/data/synthetic25Deals.js) (`SYNTHETIC_BENCHMARK_DATASET`, 25 deals / 8 dealers) and [synthetic60Deals.js](file:///Users/manoj/soloperform/src/data/synthetic60Deals.js) (`SYNTHETIC_SCALE_BENCHMARK_DATASET`, 60 deals / 12 dealers) are **explicitly synthetic** test data designed to benchmark multi-shop concurrency, memory checkpoints, and B2B unit economics—not live customer transactions.
 
 Running `npm run benchmark` ([benchmark-25-deals.mjs](file:///Users/manoj/soloperform/scripts/benchmark-25-deals.mjs)) in simulated HTTP mode (5ms latency per call, 5-deal concurrent waves, 4-way API limiter) demonstrates:
 - **Throughput & Reliability:** `25/25` synthetic deals resolved (`0` failures) in `138ms` (`181.2 deals/sec`, p50 `24ms`, p95 `34ms`).
 - **Compounding Memory Checkpoints:** Average recalled memories per deal grow cleanly across the run (`C1: 1.00` → `C2: 2.00` → `C3: 3.22`).
 - **Automated Exception Resolution:** `18` exceptions resolved without manual back-and-forth (`11` stockout/quality auto-substitutions, `5` credit split-releases, `2` strict credit holds, `7` standard orders).
 - **ROI vs. $50/month (~₹4,250/mo):** Across `₹4,89,180` in total synthetic GMV, `₹3,02,190` in exception-rescued GMV (**`71.1x`** the `$50/mo` subscription) was unblocked automatically while saving ~`3.6` operator hours (at 12 mins/exception).
+
+Running `npm run benchmark:scale` ([benchmark-60-deals.mjs](file:///Users/manoj/soloperform/scripts/benchmark-60-deals.mjs)) scales to **60 synthetic B2B deals across 12 distinct cloth dealers** (including 3 cold-start onboarding shops that escalate at `C1`, learn buyer preferences mid-run, and auto-resolve `100%` of repeat orders across `C2 → C3 → C4`):
+- **Throughput & Checkpoints:** `60/60` HTTP `200` (`206.9 deals/sec`, p50 `21ms`, p95 `33ms`); average recalled memories climb `C1: 1.00` → `C2: 2.40` → `C3: 3.67` → `C4: 4.93` while cold-start escalations drop from `3` (`C1`) to `0` (`C2–C4`).
+- **Scale Synthetic ROI vs. $50/month (~₹4,250/mo):** `48` exceptions resolved automatically (`27` substitutions, `13` split-releases, `8` credit holds) across `₹11,39,210` total synthetic GMV, rescuing `₹8,27,000` in synthetic GMV (**`194.6x`** vs `$50/mo`) and saving ~`9.6` ops hours.
 
 ---
 
@@ -111,12 +115,13 @@ Open [http://localhost:3000](http://localhost:3000).
 npm test
 ```
 
-### 4. Run Synthetic 25-Deal B2B Benchmark & Demo Curve Check
+### 4. Run Synthetic B2B Benchmarks & Demo Curve Check
 
-Run the clearly synthetic 25-deal multi-shop benchmark (8 synthetic retail shops, stockout substitutions, dye/shrinkage bans, credit split-releases vs holds, and memory checkpoints):
+Run the clearly synthetic 25-deal (`8` shops) or 60-deal multi-dealer (`12` shops, `C1 → C4` checkpoints + same-dealer repeat recognition) benchmarks:
 
 ```bash
 npm run benchmark
+npm run benchmark:scale
 ```
 
 Run the automated Turn 1 → Mid-Run → Turn 10 learning-curve verification (in-process, or pass `--url http://localhost:3000` against a running server):
@@ -145,6 +150,8 @@ This calls `POST /api/demo/live-reset` on `http://localhost:3000`. Pass a differ
 5. **Turn 10 (Seeded History):** Click **Seed Turn 10**, then send the same repeat-order prompt again. This button resets Kaveri's ledger and replaces its bank with the fixture's synthetic Turns 2–9 history; it does not keep the manually retained Mid-Run item. Expect multiple recalled memories, the same two substitute SKUs, and a confirmed order with a newly retained outcome.
 6. **Credit Split-Release:** Select **Metro Menswear & Tailors**, click **Seed Turn 10**, then send: *“Need 60m Belgian Flax Linen White (LIN-201-WHT) and 24 pcs Giza Oxford Blue Slim Fit shirts (GZA-110-OXB) before Saturday.”* Expect recall/reflect to surface the 172 GSM `LNC-209-WHT` linen substitution and split-release policy; order status should include **Split-Release** (baseline example: ₹27,500 advance).
 7. **Side-by-Side Comparison & Scale Proof:** With Metro selected, click **Compare Turn 1 vs Turn 10**. Run `npm run benchmark` separately as synthetic throughput/ROI evidence, not proof of customer demand.
+
+Each live assistant turn now has an expandable **Hindsight evidence** section showing its source shop bank, `reflect` text, individually recalled memories, and any newly retained outcome; repeat orders that recall an `order_outcome` are tagged **Prior order recalled**. The side-by-side comparison is labeled as a deterministic replay of synthetic fixture history, while the conversation turns use the active shop's Hindsight bank.
 
 ---
 
