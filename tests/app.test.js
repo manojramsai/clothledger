@@ -8,6 +8,7 @@ import { LlmAgentEngine } from '../src/llm/client.js';
 import { ClothLedgerOrchestrator } from '../src/orchestrator.js';
 import { createApp } from '../server.js';
 import { runSynthetic25DealBenchmark } from '../scripts/benchmark-25-deals.mjs';
+import { LIVE_DEMO_SCENARIO } from '../src/data/liveDemoScenario.js';
 
 async function invokeRoute(handler, method, url, bodyObj = null) {
   const rawBody = bodyObj ? JSON.stringify(bodyObj) : '';
@@ -416,6 +417,22 @@ test('Server validates /api/demo/mode and rejects oversized payloads with 413', 
   assert.equal(compareRes.statusCode, 200);
   assert.equal(ledger.getCatalogSku('MDL-408-IVR').stockQty, stockBefore);
   assert.equal(ledger.getShop('kaveri-silk-house').outstandingBalance, balBefore);
+
+  ledger.getCatalogSku('MDL-408-IVR').stockQty = 1;
+  ledger.shops.get('kaveri-silk-house').outstandingBalance = 999999;
+  await hindsight.retain('kaveri-silk-house', 'Temporary live-demo memory');
+  const liveReset = await invokeRoute(handler, 'POST', '/api/demo/live-reset', {
+    scenarioId: LIVE_DEMO_SCENARIO.id
+  });
+  assert.equal(liveReset.statusCode, 200);
+  assert.equal(ledger.getCatalogSku('MDL-408-IVR').stockQty, 240);
+  assert.equal(ledger.getShop('kaveri-silk-house').outstandingBalance, 185000);
+  assert.equal(hindsight.getLocalMemories('kaveri-silk-house').length, 0);
+  assert.equal(liveReset.body.scenario.synthetic, true);
+  const invalidLiveReset = await invokeRoute(handler, 'POST', '/api/demo/live-reset', {
+    scenarioId: 'unknown'
+  });
+  assert.equal(invalidLiveReset.statusCode, 400);
 
   // Oversized payload > 1MB returns 413 PAYLOAD_TOO_LARGE
   const hugeReq = Readable.from([Buffer.alloc(1_100_000, 'a')]);

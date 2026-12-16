@@ -213,6 +213,15 @@ export function createApp(customDeps = {}) {
         return sendJson(res, 200, result);
       }
 
+      if (req.method === 'POST' && pathname === '/api/demo/live-reset') {
+        const body = await readJsonBody(req);
+        if (!body || typeof body !== 'object' || Array.isArray(body)) return apiError(res, 400, 'INVALID_BODY', 'Request body must be a JSON object');
+        if (typeof body.scenarioId !== 'string') return apiError(res, 400, 'VALIDATION_ERROR', 'scenarioId is required');
+        const result = await orchestrator.resetLiveDemo(body.scenarioId);
+        if (result.error) return apiError(res, result.statusCode || 400, result.statusCode === 503 ? 'REMOTE_RESET_FAILED' : 'VALIDATION_ERROR', result.error);
+        return sendJson(res, 200, result);
+      }
+
       if (req.method === 'POST' && pathname === '/api/demo/compare') {
         const body = await readJsonBody(req);
         if (!body || typeof body !== 'object' || Array.isArray(body)) return apiError(res, 400, 'INVALID_BODY', 'Request body must be a JSON object');

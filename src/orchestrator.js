@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { KeyedMutex } from './utils/asyncControl.js';
 import { WholesaleLedger } from './domain/ledger.js';
 import { LlmAgentEngine } from './llm/client.js';
+import { LIVE_DEMO_SCENARIO } from './data/liveDemoScenario.js';
 
 /**
  * Coordinates the end-to-end ClothLedger loop:
@@ -207,6 +208,48 @@ export class ClothLedgerOrchestrator {
 
       return await this.getShopWorkspace(shopId, { refreshReflect: mode === 'turn10' });
     });
+  }
+
+  /** Reset the synthetic live walkthrough to fixture shop/catalog state. */
+  async resetLiveDemo(scenarioId) {
+    if (scenarioId !== LIVE_DEMO_SCENARIO.id) {
+      return { error: 'Unknown live demo scenario', statusCode: 400 };
+    }
+
+    const shopIds = Object.keys(LIVE_DEMO_SCENARIO.shops).map(
+      (key) => LIVE_DEMO_SCENARIO.shops[key]
+    );
+    const performReset = async () => {
+      this.ledger.resetAll();
+      await this.ledger.flush();
+      const resetBanks = await Promise.all(shopIds.map(async (shopId) => {
+        const shop = this.ledger.getShop(shopId);
+        await this.hindsight.ensureBank(shop);
+        return this.hindsight.clearBank(shopId);
+      }));
+      if (resetBanks.some((bank) => bank.remoteCleared === false)) {
+        return {
+          error: 'Local demo data reset, but at least one remote Hindsight bank could not be cleared. Check Hindsight status before continuing.',
+          statusCode: 503
+        };
+      }
+
+      return {
+        scenario: LIVE_DEMO_SCENARIO,
+        resetShops: shopIds,
+        catalogRestored: true,
+        hindsightBanksCleared: resetBanks.map(({ bankId, remoteCleared }) => ({
+          bankId,
+          local: true,
+          remote: remoteCleared
+        }))
+      };
+    };
+
+    // Lock in stable order so concurrent chats/retains cannot race the global baseline reset.
+    return this.shopMutex.withLock(shopIds[0], () =>
+      this.shopMutex.withLock(shopIds[1], performReset)
+    );
   }
 
   /**

@@ -295,7 +295,7 @@ export class HindsightClient {
   }
 
   /**
-   * Clears both local store and remote Hindsight bank memories (best-effort) for Turn 1 reset.
+   * Clears local memories and reports whether configured remote Hindsight memory also cleared.
    */
   async clearBank(shopId) {
     const res = this.clearLocalBank(shopId);
@@ -305,11 +305,12 @@ export class HindsightClient {
           'DELETE',
           `/v1/default/banks/${encodeURIComponent(res.bankId)}/memories`
         );
+        return { ...res, remoteCleared: true };
       } catch {
-        // Non-fatal if bank didn't exist yet or endpoint differs
+        return { ...res, remoteCleared: false };
       }
     }
-    return res;
+    return { ...res, remoteCleared: null };
   }
 
   /**

@@ -125,17 +125,26 @@ Run the automated Turn 1 → Mid-Run → Turn 10 learning-curve verification (in
 npm run demo:check
 ```
 
+Reset the app to the labeled synthetic live-demo baseline (fixture shops, catalog stock, conversations, and Kaveri/Metro Hindsight banks):
+
+```bash
+npm run demo:reset
+```
+
+This calls `POST /api/demo/live-reset` on `http://localhost:3000`. Pass a different base URL after `--` to target another local instance. Run it before each fresh walkthrough. In live Hindsight mode, the command checks remote bank clearing and fails visibly if that step fails.
+
 ---
 
 ## Walkthrough: Turn 1 vs Turn 10 Demo (`http://localhost:3000`)
 
-1. **Pre-Flight:** Start `npm start`, open `http://localhost:3000`, and check the header pills (`Hindsight: Live API (200 OK)` or `Local Memory Bank`, plus `LLM: ...`).
-2. **Turn 1 (Cold Start):** Select **Kaveri Silk & Ethnic Emporium**, click **Turn 1 (Cold Start)**, click **Run Canonical Repeat Order**, and send.
+1. **Pre-Flight:** Start `npm start`, run `npm run demo:reset`, open `http://localhost:3000`, and check the header pills (`Hindsight: Live API (200 OK)` or `Local Memory Bank`, plus `LLM: ...`).
+2. **Turn 1 (Cold Start):** Select **Kaveri Silk & Ethnic Emporium**, click **Turn 1 (Cold Start)**, then send: *“We need 80m Pure Chanderi Ivory (CHD-401-IVR) and 30m Emerald Brocade (BRC-512-EMR) for a bridal capsule this week.”*
    - *Result:* `0` memories recalled. The agent flags the `CHD-401-IVR` stockout, lists candidate substitutes (including synthetic `CHD-402-IVR`), and pauses for buyer confirmation.
-3. **Mid-Run (Retain Explicit Rule):** In the right-hand **Hindsight Memory** panel, use **Retain Explicit Shop Rule** (e.g., *"Shop rejects polyester CHD-402-IVR and approves MDL-408-IVR 125 GSM for Ivory Chanderi stockouts"*), and observe **Reflect Synthesis** immediately incorporate the rule.
-4. **Turn 10 (Memory-Guided Resolution):** Click **Seed Turn 10** (batches Turns 2–9 into `clothledger-kaveri-silk-house` and updates `Reflect Synthesis`), then run the same repeat order prompt.
-   - *Result:* Before replying, ClothLedger runs Hindsight `recall` + `reflect`, automatically upgrades `CHD-401-IVR -> MDL-408-IVR` (125 GSM Modal Silk) and `BRC-512-EMR -> BRC-515-EMR` (dye-locked Emerald Jacquard), locks the Tuesday/Thursday AM dock slot, confirms the order in one turn, and highlights the newly retained turn outcome.
-5. **Side-by-Side Comparison & Scale Proof:** Switch to **Metro Menswear & Tailors** (93% credit utilization), click **Compare Turn 1 vs Turn 10** to show cold-start vs split-release resolution side by side, and pair with `npm run benchmark` for the 25-deal synthetic ROI view.
+3. **Mid-Run (Retain Explicit Rule):** In the **Hindsight Memory** panel, choose **Fabric / Substitution Preference** and retain: *“Kaveri Silk rejects polyester CHD-402-IVR and approves MDL-408-IVR (125 GSM) as the Ivory Chanderi substitute. For emerald festive orders, use dye-locked BRC-515-EMR after the prior BRC-512-EMR dye-lot rub-off.”* Expect **Retain** followed by a refreshed **Reflect Synthesis**.
+4. **Prove the New Memory Is Used:** Send: *“Same bridal reorder as last month: 80m Ivory Chanderi (CHD-401-IVR) and 30m Emerald Brocade (BRC-512-EMR).”* Expect **Recall + Reflect** before the response, an order confirmed with `MDL-408-IVR` and `BRC-515-EMR`, then **Retain** of the outcome. This immediate repeat is the clearest proof that the rule you just entered changed the decision.
+5. **Turn 10 (Seeded History):** Click **Seed Turn 10**, then send the same repeat-order prompt again. This button resets Kaveri's ledger and replaces its bank with the fixture's synthetic Turns 2–9 history; it does not keep the manually retained Mid-Run item. Expect multiple recalled memories, the same two substitute SKUs, and a confirmed order with a newly retained outcome.
+6. **Credit Split-Release:** Select **Metro Menswear & Tailors**, click **Seed Turn 10**, then send: *“Need 60m Belgian Flax Linen White (LIN-201-WHT) and 24 pcs Giza Oxford Blue Slim Fit shirts (GZA-110-OXB) before Saturday.”* Expect recall/reflect to surface the 172 GSM `LNC-209-WHT` linen substitution and split-release policy; order status should include **Split-Release** (baseline example: ₹27,500 advance).
+7. **Side-by-Side Comparison & Scale Proof:** With Metro selected, click **Compare Turn 1 vs Turn 10**. Run `npm run benchmark` separately as synthetic throughput/ROI evidence, not proof of customer demand.
 
 ---
 
@@ -149,6 +158,7 @@ npm run demo:check
 - `POST /api/retain` — Explicitly retain a new preference, credit rule, or exception resolution
 - `POST /api/reflect` — Refresh and return a shop's Hindsight reflection
 - `POST /api/demo/mode` — Switch a shop between `turn1` (cold start) and `turn10` (seeded Turns 2–9)
+- `POST /api/demo/live-reset` — Restore the named synthetic live-demo fixture baseline
 - `POST /api/demo/compare` — Generate side-by-side Turn 1 vs Turn 10 comparison
 
 Chat, retain, and reflect requests require a JSON object with a valid `shopId`. Chat requires a non-empty `message`; retain requires non-empty `content` and accepts `preference`, `credit_policy`, `exception_resolution`, `delivery_constraint`, or `order_outcome` as `type`. Invalid requests return JSON with `error` and `code` fields. Provider timeouts and failures fall back to local memory or deterministic chat responses.
