@@ -1,6 +1,6 @@
 # ClothLedger Memory Agent
 
-**ClothLedger Memory Agent** is a B2B cloth & apparel wholesale order and exception assistant powered by **Hindsight** persistent agent memory (`retain` / `recall` / `reflect` per retail shop `bank_id`) and an OpenAI-compatible LLM tool-calling engine (tested for Groq `openai/gpt-oss-120b` and `qwen/qwen3-32b`).
+**ClothLedger Memory Agent** is a B2B cloth & apparel wholesale order and exception assistant powered by **Hindsight** persistent agent memory (`retain` / `recall` / `reflect` per retail shop `bank_id`) and an OpenAI-compatible LLM tool-calling engine (supporting Google Gemini `gemini-3.5-flash-lite` as well as Groq `openai/gpt-oss-120b` and `qwen/qwen3-32b`, with safe non-tool and deterministic fallbacks).
 
 ## What Problem It Solves
 
@@ -10,7 +10,35 @@ Wholesale textile distributors handle hundreds of repeat orders from local retai
 - **Credit ceilings & split releases** (e.g., *Metro Menswear* sits at 92.7% credit utilization and pre-approves split-release invoicing with an upfront advance rather than holding dispatch).
 - **Receiving dock & pack rules** (e.g., Tuesday/Thursday 8:30–11:00 AM dock windows, 38/40/42/44 size pack ratios).
 
-Without persistent memory, every repeat order becomes a slow multi-turn clarification loop. With **Hindsight**, each shop has an isolated memory `bank_id` (`clothledger-<shop-id>`) that improves from **Turn 1 (Cold Start)** to **Turn 10 (1-Turn Resolution)**.
+Without persistent memory, every repeat order becomes a slow multi-turn clarification loop. With **Hindsight**, each shop has an isolated memory `bank_id` (`clothledger-<shop-id>`) that improves measurably from **Turn 1 (Cold Start)** to **Turn 10 (1-Turn Resolution)**.
+
+---
+
+## How Hindsight Memory Drives ClothLedger
+
+Every retail shop gets its own isolated Hindsight memory bank (`bank_id = <HINDSIGHT_BANK_PREFIX>-<shopId>`), initialized via `PUT /v1/default/banks/{bank_id}` with shop-specific `retain_mission`, `reflect_mission`, and disposition settings. This guarantees zero cross-shop leakage—*Kaveri Silk*'s fabric bans never bleed into *Metro Menswear*'s credit policies.
+
+### 3-Step Per-Turn Memory Loop
+1. **Recall (`POST /v1/default/banks/{bank_id}/memories/recall`):** Before replying, retrieves relevant past substitution approvals, shrinkage/dye-lot bans, credit ceiling rules, and dock constraints ranked by relevance.
+2. **Reflect (`POST /v1/default/banks/{bank_id}/reflect`):** Synthesizes those recalled facts alongside the incoming order message into actionable guardrails fed directly to the LLM and inventory/credit tools.
+3. **Retain (`POST /v1/default/banks/{bank_id}/memories`):** Captures the turn's order outcome, substitution choice, or operator rule back into the shop's bank (with string-typed metadata and bounded concurrency/retry) so subsequent orders immediately benefit.
+
+### Before vs. After Learning Curve
+- **Turn 1 (Cold Start — 0 memories):** When a shop requests an out-of-stock SKU (`CHD-401-IVR`) or nears its credit ceiling, the agent flags the exception, lists raw catalog alternatives (including specs the buyer will reject), and pauses to ask clarifying questions instead of guessing.
+- **Mid-Run (Rule Retained):** After one exception resolution or operator entry (`POST /api/retain`), Hindsight stores durable rules such as *"rejects polyester `CHD-402-IVR`, approved `MDL-408-IVR` 125 GSM"* or *"approves 50% UPI split-release over 90% credit utilization"*.
+- **Turn 10 / Repeat Deals (Memory-Guided):** On the same terse repeat order, `recall` + `reflect` supply the shop's exact preferences *before* tool execution—automatically substituting `CHD-401-IVR -> MDL-408-IVR`, upgrading `BRC-512-EMR -> BRC-515-EMR`, locking Tue/Thu AM delivery windows, or staging split-release dispatches in a single turn.
+
+---
+
+## $50/Month B2B Value Story & Synthetic 25-Deal Benchmark
+
+> **Synthetic Benchmark Disclosure:** The 25-deal dataset in [synthetic25Deals.js](file:///Users/manoj/soloperform/src/data/synthetic25Deals.js) (`SYNTHETIC_BENCHMARK_DATASET`) is **explicitly synthetic** test data designed to benchmark multi-shop concurrency, memory checkpoints, and B2B unit economics across 8 local textile shops.
+
+Running `npm run benchmark` ([benchmark-25-deals.mjs](file:///Users/manoj/soloperform/scripts/benchmark-25-deals.mjs)) in simulated HTTP mode (5ms latency per call, 5-deal concurrent waves, 4-way API limiter) demonstrates:
+- **Throughput & Reliability:** `25/25` synthetic deals resolved (`0` failures) in `138ms` (`181.2 deals/sec`, p50 `24ms`, p95 `34ms`).
+- **Compounding Memory Checkpoints:** Average recalled memories per deal grow cleanly across the run (`C1: 1.00` → `C2: 2.00` → `C3: 3.22`).
+- **Automated Exception Resolution:** `18` exceptions resolved without manual back-and-forth (`11` stockout/quality auto-substitutions, `5` credit split-releases, `2` strict credit holds, `7` standard orders).
+- **ROI vs. $50/month (~₹4,250/mo):** Across `₹4,89,180` in total synthetic GMV, `₹3,02,190` in exception-rescued GMV (**`71.1x`** the `$50/mo` subscription) was unblocked automatically while saving ~`3.6` operator hours (at 12 mins/exception).
 
 ---
 
@@ -83,25 +111,31 @@ Open [http://localhost:3000](http://localhost:3000).
 npm test
 ```
 
-### 4. Run Synthetic 25-Deal B2B Benchmark
+### 4. Run Synthetic 25-Deal B2B Benchmark & Demo Curve Check
 
-Run the clearly synthetic 25-deal multi-shop benchmark (8 local retail shops, stockout substitutions, dye/shrinkage bans, credit split-releases vs holds, and memory checkpoints):
+Run the clearly synthetic 25-deal multi-shop benchmark (8 synthetic retail shops, stockout substitutions, dye/shrinkage bans, credit split-releases vs holds, and memory checkpoints):
 
 ```bash
 npm run benchmark
 ```
 
+Run the automated Turn 1 → Mid-Run → Turn 10 learning-curve verification (in-process, or pass `--url http://localhost:3000` against a running server):
+
+```bash
+npm run demo:check
+```
+
 ---
 
-## Walkthrough: Turn 1 vs Turn 10 Demo
+## Walkthrough: Turn 1 vs Turn 10 Demo (`http://localhost:3000`)
 
-1. Select **Kaveri Silk & Ethnic Emporium** (Bengaluru) or **Metro Menswear & Tailors** (Pune).
-2. Click **Turn 1 (Cold Start)** and run the canonical repeat order prompt (`Run Canonical Repeat Order`).
-   - *Result:* With 0 memories, the agent flags the `CHD-401-IVR` stockout, lists candidate substitutes (including synthetic `CHD-402-IVR` which Kaveri actually hates), and pauses for buyer confirmation.
-3. Click **Seed Turn 10** (retains realistic Turns 2–9 order outcomes, dye-lot credit notes, GSM preferences, and delivery windows into Hindsight).
-4. Run the exact same repeat order prompt again.
-   - *Result:* Before replying, ClothLedger runs Hindsight `recall` + `reflect`, automatically upgrades `CHD-401-IVR -> MDL-408-IVR` (125 GSM Modal Silk) and `BRC-512-EMR -> BRC-515-EMR` (dye-locked Emerald Jacquard), schedules the Tuesday/Thursday AM dock slot, and confirms the order in one turn.
-5. Click **Compare Turn 1 vs Turn 10** in the top bar for an instant side-by-side view for judges.
+1. **Pre-Flight:** Start `npm start`, open `http://localhost:3000`, and check the header pills (`Hindsight: Live API (200 OK)` or `Local Memory Bank`, plus `LLM: ...`).
+2. **Turn 1 (Cold Start):** Select **Kaveri Silk & Ethnic Emporium**, click **Turn 1 (Cold Start)**, click **Run Canonical Repeat Order**, and send.
+   - *Result:* `0` memories recalled. The agent flags the `CHD-401-IVR` stockout, lists candidate substitutes (including synthetic `CHD-402-IVR`), and pauses for buyer confirmation.
+3. **Mid-Run (Retain Explicit Rule):** In the right-hand **Hindsight Memory** panel, use **Retain Explicit Shop Rule** (e.g., *"Shop rejects polyester CHD-402-IVR and approves MDL-408-IVR 125 GSM for Ivory Chanderi stockouts"*), and observe **Reflect Synthesis** immediately incorporate the rule.
+4. **Turn 10 (Memory-Guided Resolution):** Click **Seed Turn 10** (batches Turns 2–9 into `clothledger-kaveri-silk-house` and updates `Reflect Synthesis`), then run the same repeat order prompt.
+   - *Result:* Before replying, ClothLedger runs Hindsight `recall` + `reflect`, automatically upgrades `CHD-401-IVR -> MDL-408-IVR` (125 GSM Modal Silk) and `BRC-512-EMR -> BRC-515-EMR` (dye-locked Emerald Jacquard), locks the Tuesday/Thursday AM dock slot, confirms the order in one turn, and highlights the newly retained turn outcome.
+5. **Side-by-Side Comparison & Scale Proof:** Switch to **Metro Menswear & Tailors** (93% credit utilization), click **Compare Turn 1 vs Turn 10** to show cold-start vs split-release resolution side by side, and pair with `npm run benchmark` for the 25-deal synthetic ROI view.
 
 ---
 
