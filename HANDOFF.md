@@ -48,13 +48,15 @@ Follow this exact sequence to showcase **Turn 1 (Cold Start) → Mid-Run Retain 
 3. **0:45–1:05 — Mid-Run (Retain Explicit Shop Rule):**
    - In the right-hand **Retain Explicit Shop Rule** box, submit a shop preference (e.g., `"Kaveri Silk rejects polyester CHD-402-IVR and approves MDL-408-IVR (125 GSM) as permanent Ivory Chanderi substitute."`).
    - Show the new memory card appear immediately and update **Reflect Synthesis**.
-4. **1:05–1:35 — Turn 10 (Compounded Memory Resolution):**
+4. **1:05–1:35 — Turn 10 (Compounded Memory Resolution & Evidence Drawer):**
    - Click **Seed Turn 10** (retains Turns 2–9 into `clothledger-kaveri-silk-house` in one batched Hindsight call).
    - Click **Run Canonical Repeat Order** -> **Send Order Turn**.
-   - Highlight: Before answering, ClothLedger runs `recall` + `reflect`, automatically upgrades `CHD-401-IVR -> MDL-408-IVR` (bypassing rejected polyester) and `BRC-512-EMR -> BRC-515-EMR` (avoiding dye-lot rub-off), locks the Tue/Thu 8:30–11:00 AM dock slot, confirms the order in 1 turn, and retains the outcome.
-5. **1:35–2:00 — Credit Exception Side-by-Side + 25-Deal Synthetic Benchmark ($50/mo ROI):**
-   - Switch to **Metro Menswear & Tailors** (93% credit utilization) and click **Compare Turn 1 vs Turn 10** to show Cold Start vs Split-Release (`Split-Release Approved`) side by side.
-   - Cut to terminal running `npm run benchmark` (clearly noting **synthetic** 25-deal dataset across 8 shops): point out `25/25` resolved, rising memory checkpoints (`C1: 1.00` → `C2: 2.00` → `C3: 3.22`), `18` automatic exception resolutions, and `₹3,02,190` exception-rescued synthetic GMV (`71.1x` vs a `$50/month` subscription).
+   - Highlight: Before answering, ClothLedger runs `recall` + `reflect`, automatically upgrades `CHD-401-IVR -> MDL-408-IVR` (bypassing rejected polyester) and `BRC-512-EMR -> BRC-515-EMR` (avoiding dye-lot rub-off), locks the Tue/Thu 8:30–11:00 AM dock slot, confirms the order in 1 turn, shows the **Prior order recalled** pill, and expands **Hindsight evidence** to inspect the exact source `bank_id`, `reflect` text, recalled facts, and retained outcome.
+5. **1:35–2:00 — Credit Exception Side-by-Side + Synthetic Benchmarks ($50/mo ROI):**
+   - Switch to **Metro Menswear & Tailors** (93% credit utilization) and click **Compare Turn 1 vs Turn 10** to show Cold Start vs Split-Release (`Split-Release Approved`) side by side (clearly labeled as a synthetic fixture-history replay).
+   - Cut to terminal running `npm run benchmark` (25 synthetic deals / 8 shops) or `npm run benchmark:scale` (60 synthetic deals / 12 shops, `C1 → C4` checkpoints) — explicitly noting these are **synthetic** test datasets: point out `C1 → C4` recall growth (`1.00 → 2.40 → 3.67 → 4.93`), `100%` `C2–C4` same-dealer repeat resolution, and rescued synthetic GMV vs a `$50/month` subscription.
+
+> **Truthfulness Note for Video & Band AI:** ClothLedger runs a single active LLM model per turn (`gemini-3.5-flash-lite` or Groq `openai/gpt-oss-120b` / `qwen/qwen3-32b` fallback) paired with Hindsight (`retain`/`recall`/`reflect`). Multi-agent/multi-model team handoffs (Codex, Antigravity, content/submission roles) happen in Band AI room `b482037e-01ea-4da9-b26d-5cc3322787c9` (`clothledger-mvp`), not as unverified multi-agent runtime routing inside the app.
 
 ---
 

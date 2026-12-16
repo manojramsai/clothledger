@@ -2,6 +2,8 @@
 
 **ClothLedger Memory Agent** is a B2B cloth & apparel wholesale order and exception assistant powered by **Hindsight** persistent agent memory (`retain` / `recall` / `reflect` per retail shop `bank_id`) and an OpenAI-compatible LLM tool-calling engine (supporting Google Gemini `gemini-3.5-flash-lite` as well as Groq `openai/gpt-oss-120b` and `qwen/qwen3-32b`, with safe non-tool and deterministic fallbacks).
 
+The live walkthrough uses synthetic merchant and catalog fixtures; chat turns run against the selected shop's own Hindsight bank. Benchmark results and the side-by-side fixture replay are synthetic demonstrations, not customer transaction data.
+
 ## What Problem It Solves
 
 Wholesale textile distributors handle hundreds of repeat orders from local retail shops every week—and almost every order hits subtle, shop-specific exceptions:

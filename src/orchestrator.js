@@ -135,15 +135,19 @@ export class ClothLedgerOrchestrator {
           hindsightMode: recallRes.mode,
           retainedMemoryId: retainRes?.memory?.id || null,
           memoryBankId: recallRes.bankId,
-          recalledMemories: recallRes.results.map(({ id, type, text, score }) => ({
-            id,
-            type,
-            text,
-            score
+          recalledMemories: recallRes.results.map((memory) => ({
+            id: memory.id,
+            type: memory.metadata?.type || memory.type,
+            text: memory.text,
+            score: memory.score
           })),
           reflectionText: reflectRes.text,
           retainedMemoryText: retainRes?.memory?.text || null,
-          priorOrderRecalled: recallRes.results.some((memory) => memory.type === 'order_outcome')
+          priorOrderRecalled: recallRes.results.some((memory) =>
+            memory.type === 'order_outcome' ||
+            memory.metadata?.type === 'order_outcome' ||
+            Boolean(memory.metadata?.orderId)
+          )
         }
       };
       this.ledger.appendMessage(shopId, assistantMsg);

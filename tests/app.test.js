@@ -604,6 +604,7 @@ test('Stage 2 (10 deals): handles concurrent multi-shop load, throttling, 429 re
   for (const r of results) {
     assert.ok(!r.error, `Unexpected deal error: ${r.error}`);
     assert.equal(r.hindsightTrace.recall.mode, 'live-hindsight');
+    assert.equal(r.assistantMessage.meta.memoryBankId, r.bankId);
     assert.ok(r.assistantMessage.meta.orderCreated, 'Every deal should stage/confirm an order');
   }
 
