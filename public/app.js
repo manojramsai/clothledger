@@ -39,6 +39,8 @@ const el = {
   compareBody: document.getElementById('compareBody'),
   closeCompareBtn: document.getElementById('closeCompareBtn'),
   openCatalogBtn: document.getElementById('openCatalogBtn'),
+  resetLiveDemoBtn: document.getElementById('resetLiveDemoBtn'),
+  rightShopContext: document.getElementById('rightShopContext'),
   catalogDialog: document.getElementById('catalogDialog'),
   catalogTableBody: document.getElementById('catalogTableBody'),
   closeCatalogBtn: document.getElementById('closeCatalogBtn')
@@ -296,6 +298,102 @@ function renderConversation(conversation) {
 
     card.append(header, body);
 
+    if (msg.meta?.orderCreated) {
+      const order = msg.meta.orderCreated;
+      const orderCard = document.createElement('div');
+      orderCard.className = 'order-card';
+
+      const oHeader = document.createElement('div');
+      oHeader.className = 'order-card-header';
+
+      const oTitle = document.createElement('div');
+      oTitle.className = 'order-card-title';
+      const oId = document.createElement('strong');
+      oId.textContent = order.orderId;
+
+      const statusPill = document.createElement('span');
+      const statusLower = String(order.status || '').toLowerCase();
+      let statusClass = 'status-confirmed';
+      let shortStatus = 'Confirmed';
+      if (statusLower.includes('split-release')) {
+        statusClass = 'status-split';
+        shortStatus = order.status;
+      } else if (statusLower.includes('stock exception')) {
+        statusClass = 'status-hold';
+        shortStatus = 'Stockout Hold';
+      } else if (statusLower.includes('credit hold')) {
+        statusClass = 'status-hold';
+        shortStatus = 'Credit Hold';
+      }
+      statusPill.className = `order-status-pill ${statusClass}`;
+      statusPill.textContent = shortStatus;
+      oTitle.append(oId, statusPill);
+
+      const oTotal = document.createElement('span');
+      oTotal.className = 'order-total';
+      oTotal.textContent = formatINR(order.total);
+      oHeader.append(oTitle, oTotal);
+      orderCard.appendChild(oHeader);
+
+      if (Array.isArray(order.items) && order.items.length > 0) {
+        const table = document.createElement('table');
+        table.className = 'order-lines-table';
+        const thead = document.createElement('thead');
+        const headRow = document.createElement('tr');
+        for (const col of ['SKU', 'Item', 'Qty', 'Rate', 'Subtotal']) {
+          const th = document.createElement('th');
+          th.textContent = col;
+          headRow.appendChild(th);
+        }
+        thead.appendChild(headRow);
+        table.appendChild(thead);
+
+        const tbody = document.createElement('tbody');
+        for (const line of order.items) {
+          const tr = document.createElement('tr');
+          const rowVals = [
+            line.sku,
+            line.name || line.sku,
+            `${line.qty} ${line.unit || ''}`.trim(),
+            formatINR(line.unitPrice),
+            formatINR(line.lineTotal)
+          ];
+          for (const val of rowVals) {
+            const td = document.createElement('td');
+            td.textContent = val;
+            tr.appendChild(td);
+          }
+          tbody.appendChild(tr);
+        }
+        table.appendChild(tbody);
+        orderCard.appendChild(table);
+      }
+
+      const policyBadges = [];
+      if (order.exceptionAction === 'substituted' || statusLower.includes('substituted')) {
+        policyBadges.push({ label: 'Approved substitution', cls: 'policy-badge' });
+      }
+      if (msg.meta.priorOrderRecalled) {
+        policyBadges.push({ label: 'Prior order recalled', cls: 'policy-badge' });
+      }
+      if (order.exceptionAction === 'split_release' || statusLower.includes('split-release')) {
+        policyBadges.push({ label: 'Credit sign-off', cls: 'policy-badge policy-badge-credit' });
+      }
+      if (policyBadges.length > 0) {
+        const badgesRow = document.createElement('div');
+        badgesRow.className = 'order-badges-row';
+        for (const pb of policyBadges) {
+          const b = document.createElement('span');
+          b.className = pb.cls;
+          b.textContent = pb.label;
+          badgesRow.appendChild(b);
+        }
+        orderCard.appendChild(badgesRow);
+      }
+
+      card.appendChild(orderCard);
+    }
+
     if (msg.meta) {
       const metaRow = document.createElement('div');
       metaRow.className = 'msg-meta-row';
@@ -337,7 +435,7 @@ function renderConversation(conversation) {
         const evidence = document.createElement('details');
         evidence.className = 'turn-memory-evidence';
         const summary = document.createElement('summary');
-        summary.textContent = `Hindsight evidence • ${msg.meta.recalledCount || 0} recalled${msg.meta.retainedMemoryText ? ' • outcome retained' : ''}`;
+        summary.textContent = `Hindsight Memory Evidence • ${msg.meta.recalledCount || 0} recalled${msg.meta.retainedMemoryText ? ' • outcome retained' : ''}`;
         evidence.appendChild(summary);
 
         const bank = document.createElement('p');
@@ -383,7 +481,44 @@ function renderConversation(conversation) {
   el.chatStream.scrollTop = el.chatStream.scrollHeight;
 }
 
+function renderRightShopContext(workspace) {
+  if (!el.rightShopContext || !workspace?.shop) return;
+  const shop = workspace.shop;
+  el.rightShopContext.textContent = '';
+
+  const titleRow = document.createElement('div');
+  titleRow.className = 'card-title-row';
+  const h3 = document.createElement('h3');
+  h3.textContent = 'Active Shop Context';
+  const bankTag = document.createElement('span');
+  bankTag.className = 'tiny-meta';
+  bankTag.textContent = workspace.bankId;
+  titleRow.append(h3, bankTag);
+
+  const grid = document.createElement('div');
+  grid.className = 'context-grid';
+  const cells = [
+    ['Credit Line', `${formatINR(shop.outstandingBalance)} / ${formatINR(shop.creditLimit)} (${shop.creditUtilizationPct}%)`],
+    ['Payment Terms', `${shop.paymentTerms} • Headroom ${formatINR(shop.creditHeadroom)}`],
+    ['Origin & Buyer', `${shop.city} • ${shop.owner}`],
+    ['Open Exceptions', shop.openExceptions?.length ? shop.openExceptions.map((e) => e.id).join(', ') : 'None open']
+  ];
+  for (const [label, value] of cells) {
+    const cell = document.createElement('div');
+    const lbl = document.createElement('span');
+    lbl.className = 'context-cell-label';
+    lbl.textContent = label;
+    const val = document.createElement('strong');
+    val.textContent = value;
+    cell.append(lbl, val);
+    grid.appendChild(cell);
+  }
+
+  el.rightShopContext.append(titleRow, grid);
+}
+
 function renderHindsightPanel(workspace, trace = null) {
+  renderRightShopContext(workspace);
   el.bankIdLabel.textContent = `bank_id: ${workspace.bankId}`;
   const hsStatus = trace?.hindsightStatus || workspace.hindsightStatus;
   if (hsStatus?.apiCalls && el.hindsightCallsLabel) {
@@ -486,6 +621,7 @@ async function setBusy(flag) {
   el.seedTurn10Btn.disabled = flag;
   el.resetTurn1Btn.disabled = flag;
   el.compareDemoBtn.disabled = flag;
+  if (el.resetLiveDemoBtn) el.resetLiveDemoBtn.disabled = flag;
 }
 
 el.chatForm.addEventListener('submit', async (event) => {
@@ -631,6 +767,14 @@ el.compareDemoBtn.addEventListener('click', async () => {
       renderFormattedText(replyBox, block.reply);
 
       col.append(h3, promptBox, reflectBox, replyBox);
+      if (block.orderCreated) {
+        const orderMeta = document.createElement('div');
+        orderMeta.className = 'compare-box';
+        const oStrong = document.createElement('strong');
+        oStrong.textContent = `Order Outcome: ${block.orderCreated.orderId} • ${block.orderCreated.status} (${formatINR(block.orderCreated.total)})`;
+        orderMeta.appendChild(oStrong);
+        col.appendChild(orderMeta);
+      }
       return col;
     };
 
@@ -669,6 +813,40 @@ el.refreshReflectBtn.addEventListener('click', async () => {
 });
 
 el.closeCompareBtn.addEventListener('click', () => el.compareDialog.close());
+
+if (el.resetLiveDemoBtn) {
+  el.resetLiveDemoBtn.addEventListener('click', async () => {
+    if (state.busy) return;
+    await setBusy(true);
+    try {
+      state.lastNewMemoryId = null;
+      try {
+        await apiJson('/api/demo/live-reset', {
+          method: 'POST',
+          body: JSON.stringify({ scenarioId: 'clothledger-b2b-live-v1' })
+        });
+      } catch (err) {
+        // Fallback to resetting the active shop locally if remote Hindsight clearing failed
+        if (state.activeShopId) {
+          await apiJson('/api/demo/mode', {
+            method: 'POST',
+            body: JSON.stringify({ shopId: state.activeShopId, mode: 'turn1' })
+          });
+        } else {
+          throw err;
+        }
+      }
+      await refreshShopsAndHealth();
+      if (state.activeShopId) {
+        await selectShop(state.activeShopId);
+      }
+    } catch (err) {
+      alert(`Reset failed: ${err.message}`);
+    } finally {
+      await setBusy(false);
+    }
+  });
+}
 
 el.openCatalogBtn.addEventListener('click', async () => {
   const { catalog } = await apiJson('/api/catalog');

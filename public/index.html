@@ -11,8 +11,11 @@
       <div class="brand">
         <div class="brand-mark" aria-hidden="true">CL</div>
         <div>
-          <h1>ClothLedger Memory Agent</h1>
-          <p class="subtitle">Synthetic merchant/catalog fixtures • Per-shop Hindsight memory demo</p>
+          <div class="brand-title-row">
+            <h1>ClothLedger</h1>
+            <span class="notice-badge">Synthetic fixture workspace</span>
+          </div>
+          <p class="subtitle">B2B Textile Wholesale Orders &amp; Exceptions • Per-shop Hindsight memory</p>
         </div>
       </div>
 
@@ -21,6 +24,9 @@
           <span id="hindsightStatusPill" class="pill pill-muted">Hindsight: Checking…</span>
           <span id="llmStatusPill" class="pill pill-muted">LLM: Checking…</span>
         </div>
+        <button id="resetLiveDemoBtn" type="button" class="btn btn-ghost btn-sm" title="Restore synthetic live-demo baseline">
+          Reset Demo
+        </button>
         <button id="openCatalogBtn" type="button" class="btn btn-secondary">
           Inventory Catalog
         </button>
@@ -94,6 +100,8 @@
         </div>
 
         <div class="memory-scroll">
+          <section id="rightShopContext" class="memory-card context-card" aria-label="Active shop context"></section>
+
           <section class="memory-card reflect-card">
             <div class="card-title-row">
               <h3>Reflect Synthesis (Pre-Reply)</h3>

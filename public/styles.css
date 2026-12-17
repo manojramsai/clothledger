@@ -1,24 +1,25 @@
 :root {
   color-scheme: light;
-  --bg: #f6f4ef;
-  --surface: #ffffff;
-  --surface-alt: #fbfaf7;
-  --border: #e2ddd3;
-  --border-strong: #cfc8ba;
-  --text: #182026;
-  --text-muted: #5b646d;
-  --accent: #274c77;
-  --accent-soft: #eaf1f8;
-  --indigo: #4338ca;
+  --bg: #f3efe7;
+  --surface: #fffdf9;
+  --surface-alt: #f8f5ee;
+  --border: #e3dcd0;
+  --border-strong: #cdc3b3;
+  --text: #1c1917;
+  --text-muted: #57534e;
+  --accent: #1e3a5f;
+  --accent-soft: #eaf0f7;
+  --indigo: #3730a3;
   --indigo-soft: #eef2ff;
   --emerald: #0f766e;
   --emerald-soft: #ecfdf5;
-  --amber: #b45309;
-  --amber-soft: #fffbeb;
-  --danger: #b91c1c;
+  --amber: #9a3412;
+  --amber-soft: #fff7ed;
+  --danger: #991b1b;
   --danger-soft: #fef2f2;
   --radius: 12px;
-  --shadow: 0 1px 3px rgba(24, 32, 38, 0.06);
+  --shadow: 0 1px 3px rgba(28, 25, 23, 0.06);
+  --font-serif: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
@@ -87,8 +88,27 @@ body {
 
 .brand h1 {
   margin: 0;
-  font-size: 17px;
+  font-family: var(--font-serif);
+  font-size: 20px;
   font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.brand-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.notice-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--amber-soft);
+  color: var(--amber);
+  border: 1px solid #fed7aa;
 }
 
 .subtitle {
@@ -387,6 +407,16 @@ select:focus-visible,
   flex-wrap: wrap;
 }
 
+#activeShopTitle,
+.modal-header h2,
+.compare-col h3 {
+  font-family: var(--font-serif);
+}
+
+#activeShopTitle {
+  font-size: 16px;
+}
+
 .meta-line {
   margin: 2px 0 0;
   font-size: 12px;
@@ -505,6 +535,140 @@ select:focus-visible,
 .msg-body ul {
   margin: 4px 0 6px 18px;
   padding: 0;
+}
+
+.msg-body p:first-child strong {
+  font-family: var(--font-serif);
+  font-size: 14.5px;
+}
+
+/* Order Line-Item Ledger Card */
+.order-card {
+  margin-top: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.order-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.order-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.order-status-pill {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+
+.status-confirmed {
+  background: var(--emerald-soft);
+  color: var(--emerald);
+  border-color: #a7f3d0;
+}
+
+.status-split {
+  background: var(--indigo-soft);
+  color: var(--indigo);
+  border-color: #c7d2fe;
+}
+
+.status-hold {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: #fecaca;
+}
+
+.order-total {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.order-lines-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.order-lines-table th,
+.order-lines-table td {
+  text-align: left;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+.order-lines-table tr:last-child td {
+  border-bottom: none;
+}
+
+.order-lines-table th {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--text-muted);
+}
+
+.order-badges-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 7px 10px;
+  background: var(--surface-alt);
+  border-top: 1px solid var(--border);
+}
+
+.policy-badge {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--emerald-soft);
+  color: var(--emerald);
+  border: 1px solid #a7f3d0;
+}
+
+.policy-badge-credit {
+  background: var(--amber-soft);
+  color: var(--amber);
+  border-color: #fed7aa;
+}
+
+.context-card {
+  background: var(--surface);
+  border-color: var(--border-strong);
+}
+
+.context-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+  font-size: 11.5px;
+  margin-top: 6px;
+}
+
+.context-cell-label {
+  color: var(--text-muted);
+  display: block;
+  font-size: 10.5px;
 }
 
 .msg-meta-row {
