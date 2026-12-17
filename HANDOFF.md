@@ -39,6 +39,8 @@ Band AI coordination room: **`clothledger-mvp`** (`b482037e-01ea-4da9-b26d-5cc33
 
 ## 2. Deliverable A — Technical / Hackathon Article Draft (Ready to Edit)
 
+> **Full publish-ready draft saved in [ARTICLE.md](file:///Users/manoj/soloperform/ARTICLE.md)** — tailored directly to the verified architecture (per-shop Hindsight `bank_id`, `recall → reflect → retain`, Node.js `KeyedMutex` + atomic `flush()`, single active LLM per turn, no external Supabase/SQL database, `25`/`60`/`120`-deal clearly synthetic benchmarks, and `[Add teammate ...]` contribution slots).
+
 **Working Title:** *From 10-Turn Wholesale Exception Ping-Pong to 1-Turn Fulfillment with Per-Shop Hindsight Memory*
 
 ### The B2B Bottleneck in Textile Wholesale
