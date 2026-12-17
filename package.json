@@ -10,6 +10,7 @@
     "test": "node --test tests/*.test.js",
     "benchmark": "node scripts/benchmark-25-deals.mjs",
     "benchmark:scale": "node scripts/benchmark-60-deals.mjs",
+    "benchmark:120": "node scripts/benchmark-120-deals.mjs",
     "demo:check": "node scripts/verify-demo-curve.mjs",
     "demo:reset": "node scripts/reset-live-demo.mjs"
   },
