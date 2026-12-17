@@ -1,118 +1,121 @@
-# Morning Submission & Content Handoff — ClothLedger Memory Agent
+# Submission & Team Content Handoff — ClothLedger Memory Agent
 
-Hey! Here is everything needed to verify, record, submit, and publish **ClothLedger Memory Agent** on branch `develop` (and coordinate in Band AI room `b482037e-01ea-4da9-b26d-5cc3322787c9` / `clothledger-mvp`).
+Workspace: `/Users/manoj/soloperform` on branch `develop`  
+Band AI coordination room: **`clothledger-mvp`** (`b482037e-01ea-4da9-b26d-5cc3322787c9`)
+
+> **Truthfulness & Scope Rules for All Deliverables:**
+> - **Architecture:** ClothLedger has **no external Supabase or SQL database**—persistent state uses **Hindsight memory** (`bank_id` per shop) plus the **Node.js 20+ backend** (`KeyedMutex` per-shop locking and atomic `flush()` JSON persistence to gitignored `data/`).
+> - **Model Claims:** Inside ClothLedger runtime, each turn uses **one active LLM** (`LlmAgentEngine`: Gemini `gemini-3.5-flash-lite` or Groq `openai/gpt-oss-120b`, with safe fallback) paired with Hindsight. Multi-agent / multi-model collaboration happens across our dev tools and Band AI room `clothledger-mvp` (`b482037e-01ea-4da9-b26d-5cc3322787c9`), never as unverified multi-agent runtime routing.
+> - **Synthetic Data Labels:** All `25`-, `60`-, and `120`-deal benchmarks, the `Compare Turn 1 vs Turn 10` modal replay, and `$50/mo` ROI figures are **synthetic test/benchmark data**, never live production traffic.
+> - **Security:** Never open, screenshot, print, or commit `.env` or `data/`.
 
 ---
 
-## 1. Pre-Flight Verification Checklist (5 Minutes)
+## 1. Pre-Flight Verification Checklist
 
-1. Confirm clean Git state & secret hygiene inside `/Users/manoj/soloperform`:
+1. Verify clean Git hygiene inside `/Users/manoj/soloperform`:
    ```bash
    git branch
    git status --short
-   git ls-files .env data/   # Must print nothing
+   git ls-files .env data/   # Must output nothing
    ```
-2. Run all unit/concurrency tests (`10/10`) and synthetic multi-dealer benchmarks (`25/25` and `60/60`):
+2. Run syntax checks, automated tests (`10/10`), learning-curve check, and synthetic benchmarks (`25`, `60`, `120` deals):
    ```bash
    npm test
+   npm run demo:check
    npm run benchmark
    npm run benchmark:scale
-   npm run demo:check
+   npm run benchmark:120
    ```
-3. Ensure `.env` exists locally (gitignored) with `HINDSIGHT_API_URL`, `HINDSIGHT_API_KEY`, and `LLM_API_KEY` (never commit or screenshot `.env`).
-4. Start the server:
+3. Reset synthetic live fixtures, start the server, and open `http://localhost:3000`:
    ```bash
    npm start
+   npm run demo:reset
    ```
-5. Open `http://localhost:3000` and verify the top-right status pills:
-   - `Hindsight: Live API (200 OK)` (when `HINDSIGHT_API_URL` is configured and reachable) or `Hindsight: Local Memory Bank` (offline fallback)
-   - `LLM: gemini-3.5-flash-lite (openai-compatible)` or `LLM: openai/gpt-oss-120b` (or `Deterministic Fallback` when offline)
-6. Optional live check against the running `http://localhost:3000` instance before recording:
-   ```bash
-   node scripts/verify-demo-curve.mjs --url http://localhost:3000
-   ```
-7. Post build status, recording link, and submission URL into Band AI room **`b482037e-01ea-4da9-b26d-5cc3322787c9`** (`clothledger-mvp`).
+4. Confirm header status pills (`Hindsight: Live API (200 OK)` or `Local Memory Bank`, plus active `LLM: ...`) and **Synthetic fixture workspace** notice badge before recording.
+5. Share final video link, post links, and teammate sign-off notes in Band AI room **`clothledger-mvp`** (`b482037e-01ea-4da9-b26d-5cc3322787c9`).
 
 ---
 
-## 2. Live Learning-Curve Demo Script (`http://localhost:3000`)
+## 2. Deliverable A — Technical / Hackathon Article Draft (Ready to Edit)
 
-Follow this exact sequence to showcase **Turn 1 (Cold Start) → Mid-Run Retain → Turn 10 (Autonomous Resolution) → 25-Deal Benchmark**:
+**Working Title:** *From 10-Turn Wholesale Exception Ping-Pong to 1-Turn Fulfillment with Per-Shop Hindsight Memory*
 
-1. **0:00–0:20 — Workspace & Shop Isolation Setup:**
-   - Show the 3-column desk on `http://localhost:3000`.
-   - Point out the 3 local retail shop accounts on the left (credit bars + open stock/credit/quality exceptions) and the **Hindsight Memory** panel on the right showing an isolated `bank_id` per shop (`clothledger-kaveri-silk-house`, `clothledger-metro-menswear-co`, `clothledger-noor-apparel-hub`).
-2. **0:20–0:45 — Turn 1 (Cold Start):**
-   - Select **Kaveri Silk & Ethnic Emporium** -> click **Turn 1 (Cold Start)** -> click **Run Canonical Repeat Order** -> **Send Order Turn**.
-   - Highlight: `Recalled: 0 memories`. Because `CHD-401-IVR` is out of stock, the agent flags the stockout, shows candidate substitutes (including synthetic `CHD-402-IVR`), and stops to ask for buyer confirmation.
-3. **0:45–1:05 — Mid-Run (Retain Explicit Shop Rule):**
-   - In the right-hand **Retain Explicit Shop Rule** box, submit a shop preference (e.g., `"Kaveri Silk rejects polyester CHD-402-IVR and approves MDL-408-IVR (125 GSM) as permanent Ivory Chanderi substitute."`).
-   - Show the new memory card appear immediately and update **Reflect Synthesis**.
-4. **1:05–1:35 — Turn 10 (Compounded Memory Resolution & Evidence Drawer):**
-   - Click **Seed Turn 10** (retains Turns 2–9 into `clothledger-kaveri-silk-house` in one batched Hindsight call).
-   - Click **Run Canonical Repeat Order** -> **Send Order Turn**.
-   - Highlight: Before answering, ClothLedger runs `recall` + `reflect`, automatically upgrades `CHD-401-IVR -> MDL-408-IVR` (bypassing rejected polyester) and `BRC-512-EMR -> BRC-515-EMR` (avoiding dye-lot rub-off), locks the Tue/Thu 8:30–11:00 AM dock slot, confirms the order in 1 turn, shows the **Prior order recalled** pill, and expands **Hindsight evidence** to inspect the exact source `bank_id`, `reflect` text, recalled facts, and retained outcome.
-5. **1:35–2:00 — Credit Exception Side-by-Side + Synthetic Benchmarks ($50/mo ROI):**
-   - Switch to **Metro Menswear & Tailors** (93% credit utilization) and click **Compare Turn 1 vs Turn 10** to show Cold Start vs Split-Release (`Split-Release Approved`) side by side (clearly labeled as a synthetic fixture-history replay).
-   - Cut to terminal running `npm run benchmark` (25 synthetic deals / 8 shops) or `npm run benchmark:scale` (60 synthetic deals / 12 shops, `C1 → C4` checkpoints) — explicitly noting these are **synthetic** test datasets: point out `C1 → C4` recall growth (`1.00 → 2.40 → 3.67 → 4.93`), `100%` `C2–C4` same-dealer repeat resolution, and rescued synthetic GMV vs a `$50/month` subscription.
+### The B2B Bottleneck in Textile Wholesale
+Wholesale textile distributors take repeat weekly orders from retail boutiques and tailoring houses—yet almost every order hits quiet account-specific exceptions. One buyer bans polyester Chanderi blends (`CHD-402-IVR`) and approves 125 GSM Modal Silk (`MDL-408-IVR`). Another bans 40s Rayon Slub (`RYN-601-TER`) due to 6% shrinkage and upgrades emerald Zari brocade (`BRC-512-EMR`) to dye-locked `BRC-515-EMR`. Meanwhile, one menswear shop pre-approves 50% UPI split-releases above 90% credit utilization while another strictly forbids split-releases on Net-15 caps.
 
-> **Truthfulness Note for Video & Band AI:** ClothLedger runs a single active LLM model per turn (`gemini-3.5-flash-lite` or Groq `openai/gpt-oss-120b` / `qwen/qwen3-32b` fallback) paired with Hindsight (`retain`/`recall`/`reflect`). Multi-agent/multi-model team handoffs (Codex, Antigravity, content/submission roles) happen in Band AI room `b482037e-01ea-4da9-b26d-5cc3322787c9` (`clothledger-mvp`), not as unverified multi-agent runtime routing inside the app.
+Stateless chat prompts forget these rules on every session, and flat shared RAG risks leaking one dealer's pricing or ban rules into another dealer's order.
 
----
+### How ClothLedger Uses Per-Shop Hindsight Memory
+We built **ClothLedger Memory Agent** on **Node.js 20+** (zero external npm dependencies) and **Hindsight** without any external Supabase or SQL database:
+1. **Per-Shop `bank_id` Isolation:** Each retail account writes only to its own Hindsight bank (`clothledger-<shopId>`), preventing cross-dealer rule bleed.
+2. **Pre-Reply `recall` → `reflect` → Tool-Grounded Execution:** Before generating an order response, ClothLedger recalls relevant past substitution approvals, bans, credit ceilings, and dock constraints from Hindsight and calls `reflect` to synthesize actionable guardrails for our single active turn LLM (`LlmAgentEngine`, backed by safe deterministic fallback) and grounded ledger tools (`WholesaleLedger`).
+3. **Post-Turn `retain` & Evidence Transparency:** Order outcomes and manual operator rules are retained back into the shop's bank (`POST /memories`). Same-dealer repeat orders display a **`Prior order recalled`** badge, structured order line-item tables with policy badges (`Approved substitution`, `Credit sign-off`), and an expandable **`Hindsight Memory Evidence`** drawer inspecting exact recalled facts, scores, `reflect` synthesis, and retained output.
+4. **Concurrency & State Safety:** A per-shop **`KeyedMutex`** serializes concurrent requests for the same dealer while running different dealers in parallel, paired with `ConcurrencyLimiter` retries and atomic temp-file-rename **`flush()`** persistence (`data/runtime-state.json` and `data/runtime-memory.json`).
 
-## 3. Hindsight Memory Narrative (For Judges & Submission Form)
+### Observed Learning Curve & Synthetic Scale Benchmarks
+On `http://localhost:3000` (backed by synthetic merchant/catalog fixtures):
+- **Turn 1 (Cold Start):** With `0` recalled memories, an out-of-stock request (`CHD-401-IVR`) or credit ceiling conflict escalates cleanly with clarifying options rather than guessing.
+- **Same-Dealer Repeat Order:** After retaining rules mid-run or seeding Turns 2–9 history, repeating the exact same terse prompt auto-applies `CHD-401-IVR → MDL-408-IVR` and `BRC-512-EMR → BRC-515-EMR` and confirms dispatch in a single turn.
 
-- **Core thesis:** Generic chat logs or flat vector RAG treat every order thread equally and force buyers to repeat fabric, GSM, dye, and credit rules every week.
-- **Per-shop `bank_id` isolation:** Each retail buyer gets a dedicated Hindsight memory bank configured via `PUT /v1/default/banks/{bank_id}` with wholesale `retain_mission` and `reflect_mission` instructions.
-- **`recall` + `reflect` before responding:** On every incoming order, ClothLedger queries `POST /memories/recall` for relevant past facts and runs `POST /reflect` to synthesize active substitution, credit ceiling, and delivery rules *before* calling the LLM and ledger tools.
-- **`retain` after every outcome:** Resolved orders, credit holds, and operator-entered rules are retained via `POST /memories` (with string-typed metadata, concurrency throttling, and transient retry) so Turn 10 runs autonomously where Turn 1 had to ask questions.
+To verify scaling behavior without making unbacked production claims, we also built three **explicitly synthetic** simulated HTTP benchmarks (`npm run benchmark`, `benchmark:scale`, `benchmark:120`):
+- **25-deal synthetic suite (8 dealers):** `25/25` resolved (`182.5 deals/sec`), `18` automated exceptions, `C1 → C3` recalled memory growth (`1.00 → 2.00 → 3.22`), rescuing `₹3,02,190` in synthetic GMV (`71.1x` vs. a `$50/mo` benchmark target).
+- **60-deal synthetic suite (12 dealers, 3 cold-start onboarding shops):** `60/60` HTTP `200`, `C1 → C4` recall growth (`1.00 → 2.40 → 3.67 → 4.93`), `3 → 0` drop in cold-start escalations (`100%` repeat auto-resolution across `C2–C4`), rescuing `₹8,27,000` synthetic GMV (`194.6x` vs. `$50/mo`).
+- **120-deal synthetic load suite (16 dealers, 4 cold-start onboarding shops):** Concurrent `16`-shop waves ran at `311.7 deals/sec` (p50 `37 ms`, p95 `49 ms`, `2.71x` speedup vs. sequential baseline `114.9 deals/sec` with `120/120` outcome parity and `keyedMutexVerified: true`), growing average recalled memories from `C1: 1.29 → C2: 3.20 → C3: 5.13 → C4: 7.06`, resolving `90` synthetic exceptions (`40` substituted orders, `30` split-releases, `20` credit holds), and modeling `₹1,549,670` rescued synthetic GMV (`364.6x` vs. `$50/mo` / `₹4,250/mo`, `18` ops hours saved).
 
----
-
-## 4. Team Content Guide Deliverables (Starter Outlines)
-
-### Deliverable A: Demo Video Outline (2 Minutes)
-- **0:00–0:15 (Hook):** *"Why do wholesale textile distributors spend hours on WhatsApp every week re-explaining the same stock substitutions and credit limits?"* Show messy repeat order problem -> introduce **ClothLedger Memory Agent**.
-- **0:15–0:60 (Before/After Learning Curve):** Live screen capture of `http://localhost:3000`: Turn 1 cold start (asks questions, 0 recalled) -> Mid-run rule retained -> Turn 10 autonomous resolution (`MDL-408-IVR` + `BRC-515-EMR` + Tue/Thu dock slot in 1 turn).
-- **1:00–1:30 (Credit Exception & Architecture):** Show **Compare Turn 1 vs Turn 10** on Metro Menswear (93% credit limit -> `Split-Release Approved`) + quick diagram of `recall` + `reflect` → LLM tools → `retain` per `bank_id`.
-- **1:30–2:00 ($50/mo B2B ROI & Synthetic Benchmark Proof):** Show `npm run benchmark` terminal output (labeled synthetic 25-deal dataset across 8 shops: `25/25` resolved, `18` exceptions automated, `71.1x` rescued synthetic GMV vs `$50/mo`, `3.6` ops hours saved per 25-deal batch).
-- **Recording checklist:** 1080p browser capture at ~110% zoom, hide `.env`/API keys completely, upload final cut + link to Band AI room `b482037e-01ea-4da9-b26d-5cc3322787c9` (`clothledger-mvp`).
-
-### Deliverable B: Technical Article Outline (Blog / Dev.to / Substack)
-1. **Title:** *From 10-Turn WhatsApp Chaos to 1-Turn Wholesale Orders: Building Per-Shop Agent Memory with Hindsight*
-2. **The Real B2B Bottleneck:** Why textile wholesalers lose deals and margin to repeated stockout, GSM, dye-lot, shrinkage, and Net-30 credit exceptions.
-3. **Why Stateless Prompts & Naive RAG Fail:** Negated constraints (*"do not split-release"*, *"rejects polyester `CHD-402-IVR`"*), per-shop policy isolation, and credit race conditions under concurrent load.
-4. **Architecture Deep Dive:** Per-shop Hindsight `bank_id` (`retain`, `recall`, `reflect`), `KeyedMutex` + `ConcurrencyLimiter` + atomic JSON state persistence, and safe LLM tool-calling fallbacks.
-5. **Measured Learning Curve & Synthetic 25-Deal ROI:** Before/after Turn 1 vs Turn 10 diff + clearly labeled synthetic 25-deal benchmark (`18/25` exceptions automated, `₹3,02,190` synthetic GMV rescued vs `$50/mo` pricing).
-
-### Deliverable C: Social Media Posts (X/Twitter & LinkedIn)
-
-#### X / Twitter Thread Draft
-> Built **ClothLedger Memory Agent** for the Hindsight Hackathon 🧵📦
->
-> B2B cloth wholesale isn't just "place order" — every retail shop has unwritten rules:
-> - Reject polyester `CHD-402-IVR`, auto-sub 125 GSM Modal Silk
-> - Avoid dye-lot rub-off (`BRC-512-EMR` → `BRC-515-EMR`)
-> - Split-release at 90% credit limit (unless shop forbids it)
-> - Tue/Thu AM dock slots only
->
-> Using @VectorizeIO **Hindsight** (`retain` / `recall` / `reflect` per shop `bank_id`), ClothLedger learns from Turn 1 cold start → Turn 10 1-turn autonomous fulfillment.
->
-> In our synthetic 25-deal multi-shop benchmark: 25/25 resolved, 18 exceptions automated, rescuing ₹3.02L synthetic GMV (~71x a $50/mo SaaS seat).
-
-#### LinkedIn Post Draft
-> Excited to share **ClothLedger Memory Agent**, our hackathon build showing how persistent agent memory unlocks practical ROI for B2B wholesale distributors.
->
-> Local textile & apparel wholesalers juggle hundreds of repeat orders where stockouts, shrinkage bans, GSM tolerances, and Net-30 credit ceilings turn simple reorders into slow back-and-forth threads.
->
-> By pairing **Hindsight** (`retain`, `recall`, `reflect` with an isolated `bank_id` per retail shop) with tool-calling LLMs (Google Gemini / Groq) and per-shop concurrency locks, ClothLedger resolves repeat exceptions in a single turn—improving visibly from Turn 1 to Turn 10.
->
-> On our synthetic 25-deal benchmark across 8 retail accounts, ClothLedger resolved 18 stock/credit exceptions automatically—demonstrating how a `$50/month` memory-powered desk can pay for itself many times over in rescued orders and saved ops hours.
+### Team Notes & Contributions *(Edit Before Publishing)*
+- *Engineering / Architecture / Hindsight & Backend Hardening:* `[Add teammate name & specific contribution here]`
+- *Demo Scenarios / Benchmark Verification / Submission Packaging:* `[Add teammate name & specific contribution here]`
+- *Video Recording / Article / Social Distribution (coordinated in Band AI room `clothledger-mvp`):* `[Add teammate name & specific contribution here]`
 
 ---
 
-## 5. Devpost / Hackathon Submission Copy
+## 3. Deliverable B — Social Media Post Drafts (Ready to Edit)
 
-- **Short Tagline:** B2B textile wholesale order & exception assistant powered by per-shop Hindsight memory (`retain` / `recall` / `reflect`).
-- **What It Does:** Gives cloth wholesalers an isolated Hindsight memory bank (`bank_id`) per retail shop so repeat orders automatically recall past fabric/GSM rejections, dye-lot bans, credit split-release policies, and dock constraints before confirming orders via grounded inventory/credit tools.
-- **Tech Stack:** Node.js 20+ (zero external runtime dependencies), Hindsight Cloud REST API (`PUT /banks/{id}`, `POST /memories`, `POST /memories/recall`, `POST /reflect`), OpenAI-compatible LLM engine (Google Gemini `gemini-3.5-flash-lite` / Groq `openai/gpt-oss-120b` & `qwen/qwen3-32b` + deterministic fallback), vanilla HTML/CSS/JS 3-column desk.
+### Option 1: LinkedIn Post
+> Repeat B2B cloth orders fail on unwritten shop rules—not catalog search.
+>
+> One boutique rejects polyester substitutes (`CHD-402-IVR`), another bans unwashed rayon (`RYN-601-TER`) after shrinkage, a third wants dye-locked brocade (`BRC-515-EMR`), and credit rules flip between split-release advances and strict Net-15 holds.
+>
+> For this hackathon, we built **ClothLedger Memory Agent** on **Node.js 20+** and **Hindsight** (no external Supabase/SQL database—just per-shop Hindsight `bank_id` isolation, atomic JSON `flush()` persistence, `KeyedMutex` per-dealer locking, and a single active LLM per turn with deterministic fallback):
+>
+> 1️⃣ `recall` past shop bans, credit ceilings & prior orders  
+> 2️⃣ `reflect` pre-reply guardrails into grounded inventory & credit tools  
+> 3️⃣ `retain` each resolved exception back into that shop's `bank_id`
+>
+> In our live walkthrough: **Turn 1 (Cold Start, 0 memories)** asks before guessing; once rules are retained, **same-dealer repeat orders** resolve in 1 turn with structured order cards, a **`Prior order recalled`** badge, and an expandable **`Hindsight Memory Evidence`** drawer.
+>
+> In our synthetic multi-dealer load test (**120 synthetic deals across 16 dealers**), concurrent 16-shop waves hit `311.7 deals/sec` (`120/120` outcome parity vs. sequential), resolved `90` synthetic exceptions, and took 4 cold-start onboarding shops from `C1` escalation to `100%` (`6/6`) `C2–C4` auto-resolution—modeling how `$50/mo` SaaS economics scale for B2B wholesale desks (synthetic benchmark data, not live customer traffic).
+>
+> Built & coordinated with our workflow across `[edit with your teammate roles]` in Band AI (`clothledger-mvp`). Feedback welcome!
+
+### Option 2: X / Twitter Short Post
+> Built **ClothLedger Memory Agent** for B2B textile wholesale using **@VectorizeIO Hindsight** 🧵
+>
+> Each retail shop gets its own `bank_id` + `recall → reflect → retain` loop on Node.js (`KeyedMutex` + atomic `flush()`, zero external SQL DB):
+> • Turn 1 cold start (0 memories): pauses & asks
+> • Repeat order after rule retain: auto-swaps stockouts/dye-lots, applies split-release or Net-15 hold, shows `Prior order recalled` + `Hindsight Memory Evidence`
+>
+> Synthetic 120-deal / 16-dealer load check: `311.7 deals/sec`, `120/120` concurrent/sequential parity, `90` automated synthetic exceptions vs a `$50/mo` B2B benchmark model.
+>
+> `[Tailor with teammate handles & repo/demo link]`
+
+---
+
+## 4. Deliverable C — 2-Minute Video Walkthrough Script & Outline
+
+- **0:00–0:15 — Hook & Real B2B Problem:**  
+  *Visual:* Quick overview of the `ClothLedger` UI (`http://localhost:3000`, showing the **Synthetic fixture workspace** notice badge and 3 retail shop accounts).  
+  *Script:* "Wholesale cloth distributors lose hours every week to repeat exceptions—stockouts, polyester rejections, dye-lot mismatches, and Net-30 credit limits. ClothLedger solves this with persistent per-shop memory powered by Hindsight, built cleanly on Node.js with no external SQL database."
+- **0:15–0:45 — Turn 1 (Cold Start, 0 Recalled Memories):**  
+  *Visual:* Click **Reset Demo**, select **Kaveri Silk & Ethnic Emporium**, click **Turn 1 (Cold Start)**, click **Run Canonical Repeat Order**, and click **Send Order Turn**.  
+  *Script:* "On Turn 1, Hindsight recalls 0 memories. Because `CHD-401-IVR` is out of stock, ClothLedger refuses to guess a synthetic polyester blend, flags candidate substitutes, and asks the buyer cleanly."
+- **0:45–1:10 — Retaining a Rule & Proving Same-Dealer Repeat Order Recognition:**  
+  *Visual:* In **Retain Explicit Shop Rule**, submit Kaveri's rule (reject `CHD-402-IVR`, approve `MDL-408-IVR`, upgrade `BRC-512-EMR → BRC-515-EMR`), watch **Reflect Synthesis (Pre-Reply)** update, then re-send the repeat bridal order (or click **Seed Turn 10** and run repeat).  
+  *Script:* "Once retained into Kaveri's isolated `bank_id`, the very next repeat order triggers `recall` plus `reflect` before the single active turn LLM runs—automatically confirming `MDL-408-IVR` and `BRC-515-EMR` in one turn, rendering the structured order card with **`Prior order recalled`**, and exposing exact scores and facts inside **`Hindsight Memory Evidence`**."
+- **1:10–1:30 — Credit Exception Split-Release Comparison:**  
+  *Visual:* Select **Metro Menswear & Tailors** (93% credit utilized) and click **Compare Turn 1 vs Turn 10**.  
+  *Script:* "On Metro Menswear, this clearly labeled synthetic fixture replay contrasts Cold Start against Turn 10—where Hindsight recalls approved 50% UPI split-release policy and unblocks dispatch (`Split-Release Approved`)."
+- **1:30–2:00 — Architecture + Synthetic Scale & `$50/mo` B2B Value:**  
+  *Visual:* Show terminal running `npm test` (`10/10`) and `npm run benchmark:120` (highlighting `SYNTHETIC TEST & BENCHMARK DATA ONLY` disclaimer, `C1 → C4` recall growth `1.29 → 7.06`, `120/120` concurrent/sequential parity via `KeyedMutex`, and `$50/mo` synthetic ROI summary).  
+  *Script:* "Under the hood, per-shop `KeyedMutex` locks and atomic `flush()` keep concurrency safe. In our synthetic 120-deal benchmark across 16 dealers, Hindsight scales repeat-order automation across checkpoints and shows how a `$50/mo` B2B desk rescues orders at high multiples in synthetic tests. `[Close with teammate sign-off / Band AI room workflow note]`."
